@@ -53,3 +53,4 @@ Phone layout fixes and PWA install deployed 2026-12-20.
 - 2026-12-20: deployed. Signed-out requests are redirected and `/mcp` refuses them.
 - 2026-12-20: fixed the review findings (rate limits, tokens on reset, fasthttp) and redeployed.
 - 2026-12-20: fixed the phone menu, overflow and tap targets; added PWA install.
+- 2026-12-20: added a hamburger menu for screens under 640px.
