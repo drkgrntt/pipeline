@@ -6,7 +6,7 @@ Start here. Update at every checkpoint and before stopping.
 
 **Live at https://pipeline.example.com** (deployed 2026-12-20). No git remote.
 
-Phone layout fixes and PWA install are built but **not committed or deployed**.
+Phone layout fixes and PWA install deployed 2026-12-20.
 
 ## Needs the user
 
@@ -38,6 +38,7 @@ Phone layout fixes and PWA install are built but **not committed or deployed**.
 
 ## Known limits
 
+- Cloudflare caches CSS and JS for up to 4 hours, so a deploy can look unchanged for a while.
 - Security review 2026-12-20: nothing critical or high. The rate-limit bypass, token reset and
   fasthttp findings are fixed.
 - A failed or missed backup is only logged, so check the log now and then.
