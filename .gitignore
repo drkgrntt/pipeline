@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+
+# Dumps, exports and attachments can hold real contact data.
+*.dump
+*.zip
+*.pdf
+tmp/
+receipts/
