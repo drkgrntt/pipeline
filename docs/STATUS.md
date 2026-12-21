@@ -38,7 +38,7 @@ Phone layout fixes and PWA install deployed 2026-12-20.
 
 ## Known limits
 
-- Cloudflare caches CSS and JS for up to 4 hours, so a deploy can look unchanged for a while.
+- Cloudflare caches CSS and JS for up to 4 hours, so a deploy can look unchanged for a while. The app's stylesheet link is versioned; JS and icons are not.
 - Security review 2026-12-20: nothing critical or high. The rate-limit bypass, token reset and
   fasthttp findings are fixed.
 - A failed or missed backup is only logged, so check the log now and then.
