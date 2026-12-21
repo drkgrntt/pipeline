@@ -44,6 +44,13 @@ Phone layout fixes and PWA install deployed 2026-12-20.
 - A failed or missed backup is only logged, so check the log now and then.
 - Search uses unindexed `ILIKE`, and the company and contact pickers load every row. Fine at this size, not measured.
 
+## Later
+
+- [ ] Delete and archive in the web app, so empty or stale records can be cleared (first case: an
+      empty company). Archive hides a record from lists and pickers but keeps its history. Delete only
+      when nothing is attached (no contacts, leads, notes or reminders), with a confirm step. No delete
+      tool in MCP. Add tests for auth, unknown id and deleting a record that has something attached.
+
 ## Log
 
 - 2026-12-20: repo and docs set up.
