@@ -6,13 +6,8 @@ Start here. Update at every checkpoint and before stopping.
 
 **Live at https://pipeline.example.com** (deployed 2026-12-20). No git remote.
 
-**Nothing since checkpoint 0 is committed.** The secret-scan hook flags `internal/auth/sessions.go`
-line 45 and `internal/server/mcp.go` line 37. Both are false positives (values read or generated at
-runtime), so the user runs the commit.
-
 ## Needs the user
 
-- [ ] Commit the staged files yourself.
 - [x] Token made and Claude Code connected over MCP.
 - [ ] Confirm the choices below.
 
