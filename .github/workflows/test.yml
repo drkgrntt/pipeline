@@ -1,0 +1,23 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Same version as the library in go.mod.
+      - run: go install github.com/a-h/templ/cmd/templ@v0.3.977
+      # Builds and tests. The tests start their own Postgres containers, which
+      # the runner's Docker provides.
+      - run: make all
