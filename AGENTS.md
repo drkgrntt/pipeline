@@ -5,6 +5,7 @@ A small, single-user CRM for freelance and agency work: contacts, leads, follow-
 - Where we are: `docs/STATUS.md` (read first, update before stopping)
 - What to build: `docs/PLAN.md`
 - Why: `docs/DECISIONS.md`
+- Private: `docs/PRIVATE.md` (ignored by git; read if present). Server details and open risks go there, not in tracked files.
 
 ## Rules that always apply
 

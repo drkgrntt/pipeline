@@ -10,3 +10,6 @@ tmp/
 receipts/
 *_templ.go
 main
+
+# Server details and open risks. This repo is public.
+docs/PRIVATE.md
