@@ -1,0 +1,76 @@
+package views
+
+import (
+	"pipeline/internal/companies"
+	"pipeline/internal/contacts"
+	"pipeline/internal/leads"
+)
+
+type CompanyForm struct{ Name, Website string }
+
+templ SearchBox(action, query string) {
+	<form class="search" method="get" action={ templ.SafeURL(action) } role="search">
+		<input type="search" name="q" value={ query } aria-label="Search" placeholder="Search"/>
+		<button type="submit" class="button-quiet">Search</button>
+	</form>
+}
+
+templ Companies(list []companies.Company, query string, more bool) {
+	@Layout("Companies", "/companies") {
+		@PageHeader("Companies") {
+			<a class="button" href="/companies/new">New company</a>
+		}
+		@SearchBox("/companies", query)
+		if len(list) == 0 {
+			@EmptyState("No companies to show.")
+		} else {
+			<ul class="link-list">
+				for _, c := range list {
+					<li><a href={ link("companies", c.ID) }>{ c.Name }</a></li>
+				}
+			</ul>
+		}
+		@Truncated(more)
+	}
+}
+
+templ CompanyEdit(heading, action, cancel string, f CompanyForm, message string) {
+	@Layout(heading, "/companies") {
+		@PageHeader(heading)
+		@ErrorMessage(message)
+		<form class="form" method="post" action={ templ.SafeURL(action) }>
+			@FormField("Name", "name", "text", f.Name, templ.Attributes{"required": true, "maxlength": "200"})
+			@FormField("Website", "website", "text", f.Website, templ.Attributes{"maxlength": "200"})
+			@FormActions(cancel)
+		</form>
+	}
+}
+
+templ CompanyShow(c companies.Company, people []contacts.Contact, work []leads.Lead, r Related) {
+	@Layout(c.Name, "/companies") {
+		@PageHeader(c.Name) {
+			<a class="button button-quiet" href={ templ.SafeURL(path("companies", c.ID) + "/edit") }>Edit</a>
+			<a class="button button-quiet" href={ templ.SafeURL("/contacts/new?company_id=" + c.ID.String()) }>New contact</a>
+			<a class="button" href={ templ.SafeURL("/leads/new?company_id=" + c.ID.String()) }>New lead</a>
+		}
+		@ErrorMessage(r.Message)
+		if isWeb(c.Website) {
+			<p><a href={ templ.URL(c.Website) } rel="noreferrer">{ c.Website }</a></p>
+		} else if c.Website != "" {
+			<p>{ c.Website }</p>
+		}
+		<h2>Contacts</h2>
+		if len(people) == 0 {
+			@EmptyState("No contacts yet.")
+		} else {
+			<ul class="link-list">
+				for _, p := range people {
+					<li><a href={ link("contacts", p.ID) }>{ p.Name }</a></li>
+				}
+			</ul>
+		}
+		<h2>Leads</h2>
+		@LeadList(work)
+		@RelatedSections(r)
+	}
+}

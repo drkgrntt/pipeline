@@ -1,0 +1,125 @@
+// Package field is the input checks and query helpers the domain packages share.
+package field
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"pipeline/internal/apperr"
+)
+
+const (
+	// Short is the longest single-line value, in characters.
+	Short = 200
+	// Long is the longest note.
+	Long = 5000
+	// ListLimit caps a list page.
+	ListLimit = 500
+)
+
+// Optional trims s and checks its length. label starts the error message.
+func Optional(label, s string, max int) (string, error) {
+	s = strings.TrimSpace(s)
+	// Postgres rejects both, which would surface as a server error.
+	if !utf8.ValidString(s) || strings.ContainsRune(s, 0) {
+		return "", apperr.Invalid(label + " has characters that can't be saved.")
+	}
+	if utf8.RuneCountInString(s) > max {
+		return "", apperr.Invalid(label + " is too long.")
+	}
+	return s, nil
+}
+
+// Required is Optional that refuses an empty value.
+func Required(label, s string, max int) (string, error) {
+	s, err := Optional(label, s, max)
+	if err == nil && s == "" {
+		err = apperr.Invalid(label + " is required.")
+	}
+	return s, err
+}
+
+// Like turns typed text into an ILIKE pattern that matches it literally. An
+// empty query matches everything.
+func Like(q string) string {
+	q = strings.ToValidUTF8(strings.ReplaceAll(q, "\x00", ""), "")
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q)) + "%"
+}
+
+// Cap trims a list queried with LIMIT ListLimit+1, and reports whether there
+// was more.
+func Cap[T any](list []T) ([]T, bool) {
+	if len(list) > ListLimit {
+		return list[:ListLimit], true
+	}
+	return list, false
+}
+
+// Scanner is a row being read.
+type Scanner interface{ Scan(...any) error }
+
+// Collect runs a query and scans every row.
+func Collect[T any](ctx context.Context, db *sql.DB, scan func(Scanner, *T) error, query string, args ...any) ([]T, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		var v T
+		if err := scan(rows, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// One scans a single row, or returns apperr.ErrNotFound.
+func One[T any](row *sql.Row, scan func(Scanner, *T) error) (T, error) {
+	var v T
+	err := scan(row, &v)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = apperr.ErrNotFound
+	}
+	return v, err
+}
+
+// Option is one entry in a picker.
+type Option struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// Options lists every row of a picker query that selects an id and a name.
+func Options(ctx context.Context, db *sql.DB, query string) ([]Option, error) {
+	return Collect(ctx, db, func(r Scanner, o *Option) error { return r.Scan(&o.ID, &o.Name) }, query)
+}
+
+// SaveError explains a reference to a record that does not exist.
+func SaveError(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" {
+		return apperr.Invalid("That linked record no longer exists.")
+	}
+	return err
+}
+
+// OneRow turns an update that matched nothing into ErrNotFound.
+func OneRow(res sql.Result, err error) error {
+	if err != nil {
+		return SaveError(err)
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return apperr.ErrNotFound
+	}
+	return err
+}

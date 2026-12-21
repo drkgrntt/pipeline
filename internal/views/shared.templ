@@ -1,0 +1,133 @@
+package views
+
+import (
+	"fmt"
+
+	"pipeline/internal/dates"
+	"pipeline/internal/field"
+	"pipeline/internal/reminders"
+)
+
+// Truncated warns that a list was cut at the page limit.
+templ Truncated(more bool) {
+	if more {
+		<p class="muted">{ fmt.Sprintf("Showing the first %d only. Search to narrow it down.", field.ListLimit) }</p>
+	}
+}
+
+templ Picker(label, name string, options []field.Option, value string) {
+	<div class="field">
+		<label for={ name }>{ label }</label>
+		<select id={ name } name={ name }>
+			<option value="">None</option>
+			for _, o := range options {
+				<option value={ o.ID.String() } selected?={ o.ID.String() == value }>{ o.Name }</option>
+			}
+		</select>
+	</div>
+}
+
+templ TextArea(label, name, value string) {
+	<div class="field">
+		<label for={ name }>{ label }</label>
+		<textarea id={ name } name={ name } rows="3" maxlength="5000" required>{ value }</textarea>
+	</div>
+}
+
+templ FormActions(cancel string) {
+	<div class="actions">
+		<button type="submit">Save</button>
+		<a class="button button-quiet" href={ templ.SafeURL(cancel) }>Cancel</a>
+	</div>
+}
+
+// ReminderList shows reminders with a done or reopen button. from tells the
+// server which page to return to.
+templ ReminderList(list []reminders.Reminder, today dates.Date, from string) {
+	if len(list) == 0 {
+		@EmptyState("No reminders.")
+	} else {
+		<ul class="items">
+			for _, r := range list {
+				<li class="item">
+					<div class="item-body">
+						<p class="text">{ r.Note }</p>
+						<p class="muted">
+							if r.DoneAt == nil && r.DueOn.Before(today) {
+								<strong class="overdue">Overdue { r.DueOn.String() }</strong>
+							} else if r.DoneAt == nil && r.DueOn == today {
+								<strong>Due today</strong>
+							} else {
+								Due { r.DueOn.String() }
+							}
+							if r.Ref.Path() != "" {
+								· <a href={ templ.SafeURL(r.Ref.Path()) }>{ r.Subject }</a>
+							}
+							· <a href={ templ.SafeURL(path("reminders", r.ID) + "/edit") }>Edit</a>
+						</p>
+					</div>
+					if r.DoneAt == nil {
+						<form method="post" action={ templ.SafeURL(path("reminders", r.ID) + "/done") }>
+							<input type="hidden" name="from" value={ from }/>
+							<button type="submit" class="button-quiet">Done</button>
+						</form>
+					} else {
+						<form method="post" action={ templ.SafeURL(path("reminders", r.ID) + "/reopen") }>
+							<input type="hidden" name="from" value={ from }/>
+							<button type="submit" class="button-quiet">Reopen</button>
+						</form>
+					}
+				</li>
+			}
+		</ul>
+	}
+}
+
+templ ReminderFields(due, note string) {
+	@FormField("Due", "due_on", "date", due, templ.Attributes{"required": true})
+	@TextArea("What to follow up on", "note", note)
+}
+
+templ RelatedSections(r Related) {
+	{{ name, value := refField(r.Ref) }}
+	<h2>Reminders</h2>
+	@ReminderList(r.Reminders, r.Today, "record")
+	@Truncated(r.MoreReminders)
+	<details>
+		<summary>Add a reminder</summary>
+		<form class="form" method="post" action="/reminders">
+			<input type="hidden" name={ name } value={ value }/>
+			@ReminderFields("", "")
+			<div class="actions"><button type="submit">Add reminder</button></div>
+		</form>
+	</details>
+	<h2>Notes and activity</h2>
+	<form class="form" method="post" action="/notes">
+		<input type="hidden" name={ name } value={ value }/>
+		@TextArea("New note", "body", "")
+		<div class="actions"><button type="submit">Add note</button></div>
+	</form>
+	if len(r.Activities) == 0 {
+		@EmptyState("Nothing logged yet.")
+	} else {
+		<ul class="items">
+			for _, a := range r.Activities {
+				<li class="item">
+					<div class="item-body">
+						<p class="text">{ a.Body }</p>
+						<p class="muted">
+							{ a.CreatedAt.In(r.Location).Format("2006-01-02 15:04") }
+							if a.Ref != r.Ref {
+								· <a href={ templ.SafeURL(a.Ref.Path()) }>{ a.Subject }</a>
+							}
+							if a.Kind == "note" {
+								· <a href={ templ.SafeURL(path("notes", a.ID) + "/edit") }>Edit</a>
+							}
+						</p>
+					</div>
+				</li>
+			}
+		</ul>
+	}
+	@Truncated(r.MoreHistory)
+}

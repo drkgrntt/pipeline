@@ -1,0 +1,81 @@
+package views
+
+import (
+	"pipeline/internal/activities"
+	"pipeline/internal/companies"
+	"pipeline/internal/contacts"
+	"pipeline/internal/leads"
+)
+
+// Results is what a search found. More means some list was cut.
+type Results struct {
+	Companies []companies.Company
+	Contacts  []contacts.Contact
+	Leads     []leads.Lead
+	Notes     []activities.Activity
+	More      bool
+}
+
+templ Search(query string, r Results) {
+	@Layout("Search", "/search") {
+		@PageHeader("Search")
+		<form class="search" method="get" action="/search" role="search">
+			// Results refresh while typing; htmx swaps in only the #results part.
+			<input
+				type="search"
+				name="q"
+				value={ query }
+				aria-label="Search"
+				placeholder="Names, emails and notes"
+				hx-get="/search"
+				hx-trigger="input changed delay:300ms"
+				hx-target="#results"
+				hx-select="#results"
+				hx-swap="outerHTML"
+				hx-replace-url="true"
+			/>
+			<button type="submit" class="button-quiet">Search</button>
+		</form>
+		<div id="results">
+			if query != "" {
+				if len(r.Companies)+len(r.Contacts)+len(r.Leads)+len(r.Notes) == 0 {
+					@EmptyState("Nothing found.")
+				}
+				if len(r.Companies) > 0 {
+					<h2>Companies</h2>
+					<ul class="link-list">
+						for _, c := range r.Companies {
+							<li><a href={ link("companies", c.ID) }>{ c.Name }</a></li>
+						}
+					</ul>
+				}
+				if len(r.Contacts) > 0 {
+					<h2>Contacts</h2>
+					<ul class="link-list">
+						for _, c := range r.Contacts {
+							<li><a href={ link("contacts", c.ID) }>{ c.Name + " " + c.Email }</a></li>
+						}
+					</ul>
+				}
+				if len(r.Leads) > 0 {
+					<h2>Leads</h2>
+					@LeadList(r.Leads)
+				}
+				if len(r.Notes) > 0 {
+					<h2>Notes</h2>
+					<ul class="items">
+						for _, n := range r.Notes {
+							<li class="item">
+								<div class="item-body">
+									<p class="text">{ n.Body }</p>
+									<p class="muted"><a href={ templ.SafeURL(n.Ref.Path()) }>{ n.Subject }</a></p>
+								</div>
+							</li>
+						}
+					</ul>
+				}
+				@Truncated(r.More)
+			}
+		</div>
+	}
+}

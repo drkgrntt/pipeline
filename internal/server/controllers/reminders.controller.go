@@ -1,0 +1,110 @@
+package controllers
+
+import (
+	"github.com/gofiber/fiber/v2"
+
+	"pipeline/internal/apperr"
+	"pipeline/internal/dates"
+	"pipeline/internal/links"
+	"pipeline/internal/reminders"
+	"pipeline/internal/views"
+)
+
+func reminderInput(c *fiber.Ctx) (in reminders.Input, err error) {
+	in.Note = c.FormValue("note")
+	if s := c.FormValue("due_on"); s != "" {
+		if in.DueOn, err = dates.Parse(s); err != nil {
+			return in, apperr.Invalid("Enter the date as YYYY-MM-DD.")
+		}
+	}
+	return in, nil
+}
+
+// back is where to go after changing a reminder. The form only names a page;
+// the address is built here, so it can't point off site.
+func back(from string, r reminders.Reminder) string {
+	switch {
+	case from == "home":
+		return "/"
+	case from == "record" && r.Ref.Path() != "":
+		return r.Ref.Path()
+	}
+	return "/reminders"
+}
+
+func init() {
+	Register(func(app fiber.Router, d Deps) {
+		app.Get("/reminders", func(c *fiber.Ctx) error {
+			done := c.Query("done") == "1"
+			list, more, err := reminders.List(c.UserContext(), d.DB, links.Ref{}, done)
+			if err != nil {
+				return err
+			}
+			return Render(c, views.Reminders(list, d.Today(), done, more))
+		})
+
+		app.Post("/reminders", func(c *fiber.Ctx) error {
+			in, err := reminderInput(c)
+			if err != nil {
+				return err
+			}
+			if in.Ref, err = formRef(c); err != nil {
+				return err
+			}
+			if _, err := reminders.Create(c.UserContext(), d.DB, in); err != nil {
+				return err
+			}
+			if path := in.Ref.Path(); path != "" {
+				return seeOther(c, path)
+			}
+			return seeOther(c, "/reminders")
+		})
+
+		load := func(c *fiber.Ctx) (reminders.Reminder, error) {
+			id, err := ParamID(c, "id")
+			if err != nil {
+				return reminders.Reminder{}, err
+			}
+			return reminders.Get(c.UserContext(), d.DB, id)
+		}
+
+		app.Get("/reminders/:id/edit", func(c *fiber.Ctx) error {
+			r, err := load(c)
+			if err != nil {
+				return err
+			}
+			return Render(c, views.ReminderEdit("/reminders/"+r.ID.String(), back("record", r), r.DueOn.String(), r.Note, ""))
+		})
+
+		app.Post("/reminders/:id", func(c *fiber.Ctx) error {
+			r, err := load(c)
+			if err != nil {
+				return err
+			}
+			in, err := reminderInput(c)
+			if err == nil {
+				err = reminders.Update(c.UserContext(), d.DB, r.ID, in)
+			}
+			if err != nil {
+				return fail(c, err, func(msg string) error {
+					return Render(c, views.ReminderEdit("/reminders/"+r.ID.String(), back("record", r),
+						c.FormValue("due_on"), in.Note, msg))
+				})
+			}
+			return seeOther(c, back("record", r))
+		})
+
+		for action, done := range map[string]bool{"done": true, "reopen": false} {
+			app.Post("/reminders/:id/"+action, func(c *fiber.Ctx) error {
+				r, err := load(c)
+				if err != nil {
+					return err
+				}
+				if err := reminders.SetDone(c.UserContext(), d.DB, r.ID, done, d.Now()); err != nil {
+					return err
+				}
+				return seeOther(c, back(c.FormValue("from"), r))
+			})
+		}
+	})
+}

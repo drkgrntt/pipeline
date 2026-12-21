@@ -1,0 +1,198 @@
+// Package leads holds possible pieces of work and their pipeline stage.
+package leads
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+
+	"pipeline/internal/apperr"
+	"pipeline/internal/field"
+)
+
+// Stages in pipeline order. The schema has the same list.
+var Stages = []string{"new", "contacted", "qualified", "proposal", "won", "lost"}
+
+// Open reports whether a stage is still in play.
+func Open(stage string) bool { return stage != "won" && stage != "lost" }
+
+type Lead struct {
+	ID         uuid.UUID     `json:"id"`
+	CompanyID  uuid.NullUUID `json:"company_id"`
+	ContactID  uuid.NullUUID `json:"contact_id"`
+	Company    string        `json:"company,omitempty"`
+	Contact    string        `json:"contact,omitempty"`
+	Title      string        `json:"title"`
+	Stage      string        `json:"stage"`
+	ValueCents *int64        `json:"value_cents"` // nil when not estimated
+}
+
+type Input struct {
+	CompanyID, ContactID uuid.NullUUID
+	Title                string
+	Stage                string // empty means new on create, unchanged on update
+	ValueCents           *int64
+}
+
+var errStage = apperr.Invalid("Pick a stage from the list.")
+
+func (in Input) clean() (Input, error) {
+	var err error
+	if in.Title, err = field.Required("Title", in.Title, field.Short); err != nil {
+		return in, err
+	}
+	if in.Stage != "" && !slices.Contains(Stages, in.Stage) {
+		return in, errStage
+	}
+	if in.ValueCents != nil && *in.ValueCents < 0 {
+		return in, apperr.Invalid("Value can't be negative.")
+	}
+	if !in.CompanyID.Valid && !in.ContactID.Valid {
+		return in, apperr.Invalid("Pick a company or a contact.")
+	}
+	return in, nil
+}
+
+const selectAll = `
+	SELECT l.id, l.company_id, l.contact_id, COALESCE(co.name, ''), COALESCE(c.name, ''),
+	       l.title, l.stage, l.value_cents
+	FROM leads l
+	LEFT JOIN companies co ON co.id = l.company_id
+	LEFT JOIN contacts c ON c.id = l.contact_id`
+
+func scan(r field.Scanner, l *Lead) error {
+	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents)
+}
+
+func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
+	in, err := in.clean()
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if in.Stage == "" {
+		in.Stage = Stages[0]
+	}
+	var id uuid.UUID
+	// A lead with only a contact takes the contact's company, so it shows there too.
+	err = db.QueryRowContext(ctx, `
+		INSERT INTO leads (company_id, contact_id, title, stage, value_cents)
+		VALUES (COALESCE($1, (SELECT company_id FROM contacts WHERE id = $2)), $2, $3, $4, $5)
+		RETURNING id`,
+		in.CompanyID, in.ContactID, in.Title, in.Stage, in.ValueCents).Scan(&id)
+	return id, field.SaveError(err)
+}
+
+// Update saves the lead and logs a stage change.
+func Update(ctx context.Context, db *sql.DB, id uuid.UUID, in Input) error {
+	in, err := in.clean()
+	if err != nil {
+		return err
+	}
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		if err := changeStage(ctx, tx, id, in.Stage); err != nil {
+			return err
+		}
+		return field.OneRow(tx.ExecContext(ctx, `
+			UPDATE leads SET company_id = COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3)),
+			       contact_id = $3, title = $4, value_cents = $5, updated_at = now()
+			WHERE id = $1`, id, in.CompanyID, in.ContactID, in.Title, in.ValueCents))
+	})
+}
+
+// SetStage moves a lead along the pipeline and logs it.
+func SetStage(ctx context.Context, db *sql.DB, id uuid.UUID, stage string) error {
+	if !slices.Contains(Stages, stage) {
+		return errStage
+	}
+	return inTx(ctx, db, func(tx *sql.Tx) error { return changeStage(ctx, tx, id, stage) })
+}
+
+// changeStage writes the stage and its log entry together. The row lock keeps
+// two changes at once from logging the same starting stage.
+func changeStage(ctx context.Context, tx *sql.Tx, id uuid.UUID, stage string) error {
+	var old string
+	err := tx.QueryRowContext(ctx, `SELECT stage FROM leads WHERE id = $1 FOR UPDATE`, id).Scan(&old)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.ErrNotFound
+	}
+	if err != nil || stage == "" || stage == old {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE leads SET stage = $2, updated_at = now() WHERE id = $1`, id, stage); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO activities (lead_id, kind, body) VALUES ($1, 'stage_change', $2)`,
+		id, fmt.Sprintf("Stage changed from %s to %s", old, stage))
+	return err
+}
+
+func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func Get(ctx context.Context, db *sql.DB, id uuid.UUID) (Lead, error) {
+	return field.One(db.QueryRowContext(ctx, selectAll+` WHERE l.id = $1`, id), scan)
+}
+
+type Filter struct {
+	Query                string // part of the title, company or contact name
+	Stage                string // empty for all
+	CompanyID, ContactID uuid.NullUUID
+}
+
+// List returns matching leads, most recently changed first. more means the
+// list was cut.
+func List(ctx context.Context, db *sql.DB, f Filter) (list []Lead, more bool, err error) {
+	if f.Stage != "" && !slices.Contains(Stages, f.Stage) {
+		return nil, false, errStage
+	}
+	list, err = field.Collect(ctx, db, scan, selectAll+`
+		WHERE (l.title ILIKE $1 OR co.name ILIKE $1 OR c.name ILIKE $1)
+		  AND ($2 = '' OR l.stage = $2)
+		  AND ($3::uuid IS NULL OR l.company_id = $3)
+		  AND ($4::uuid IS NULL OR l.contact_id = $4)
+		ORDER BY l.updated_at DESC, l.id LIMIT $5`,
+		field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, field.ListLimit+1)
+	list, more = field.Cap(list)
+	return list, more, err
+}
+
+type StageTotal struct {
+	Stage      string
+	Count      int
+	ValueCents int64
+}
+
+// Totals counts every lead by stage, in pipeline order.
+func Totals(ctx context.Context, db *sql.DB) ([]StageTotal, error) {
+	rows, err := field.Collect(ctx, db, func(r field.Scanner, t *StageTotal) error {
+		return r.Scan(&t.Stage, &t.Count, &t.ValueCents)
+	}, `SELECT stage, count(*), COALESCE(sum(value_cents), 0)::bigint FROM leads GROUP BY stage`)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]StageTotal, len(Stages))
+	for i, s := range Stages {
+		out[i].Stage = s
+		for _, r := range rows {
+			if r.Stage == s {
+				out[i] = r
+			}
+		}
+	}
+	return out, nil
+}

@@ -8,8 +8,8 @@ A small, single-user CRM for freelance and agency work: contacts, leads, follow-
 
 ## Rules that always apply
 
-- Single user. The one account is created by command. Every route requires auth.
-- SQL and business rules live in `internal/<domain>`, not in handlers.
+- Single user. The one account is created by command. Every route requires auth (`/mcp` takes an API token instead).
+- SQL and business rules live in `internal/<domain>`, not in handlers or MCP tools.
 - Never commit `.env` or real contact data. Test data is made up.
 - Don't add features or dependencies outside the plan without asking.
 - Separate database from ledger. Link to ledger clients by id only, read through its MCP endpoint, never a shared database.

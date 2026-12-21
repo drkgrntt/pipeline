@@ -1,0 +1,49 @@
+package views
+
+import (
+	"pipeline/internal/dates"
+	"pipeline/internal/reminders"
+)
+
+templ Reminders(list []reminders.Reminder, today dates.Date, done, more bool) {
+	@Layout("Reminders", "/reminders") {
+		@PageHeader("Reminders") {
+			if done {
+				<a class="button button-quiet" href="/reminders">Show open</a>
+			} else {
+				<a class="button button-quiet" href="/reminders?done=1">Show done</a>
+			}
+		}
+		@ReminderList(list, today, "reminders")
+		@Truncated(more)
+		<details>
+			<summary>Add a reminder</summary>
+			<form class="form" method="post" action="/reminders">
+				@ReminderFields("", "")
+				<div class="actions"><button type="submit">Add reminder</button></div>
+			</form>
+		</details>
+	}
+}
+
+templ ReminderEdit(action, cancel, due, note, message string) {
+	@Layout("Edit reminder", "/reminders") {
+		@PageHeader("Edit reminder")
+		@ErrorMessage(message)
+		<form class="form" method="post" action={ templ.SafeURL(action) }>
+			@ReminderFields(due, note)
+			@FormActions(cancel)
+		</form>
+	}
+}
+
+templ NoteEdit(action, cancel, body, message string) {
+	@Layout("Edit note", "") {
+		@PageHeader("Edit note")
+		@ErrorMessage(message)
+		<form class="form" method="post" action={ templ.SafeURL(action) }>
+			@TextArea("Note", "body", body)
+			@FormActions(cancel)
+		</form>
+	}
+}

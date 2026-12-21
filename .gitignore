@@ -8,3 +8,5 @@
 *.pdf
 tmp/
 receipts/
+*_templ.go
+main

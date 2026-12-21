@@ -10,7 +10,7 @@ Done means: the app is deployed behind auth, the core screens work on a phone, a
 
 ## Scope
 
-In: contacts and companies, leads with pipeline stages, follow-up reminders, notes and activity log, simple search.
+In: contacts and companies, leads with pipeline stages, follow-up reminders, notes and activity log, simple search, MCP (added 2026-12-20).
 
 Out for now: emailed reminders, data import, editable stages, email sync, invoicing (ledger does that), multiple users. Ask before adding any of these.
 
@@ -38,6 +38,7 @@ All tables get `id uuid`, `created_at`, `updated_at`.
 | `leads` | company_id, contact_id (at least one), title, stage, value_cents |
 | `reminders` | lead_id, contact_id, company_id (all optional), due_on, note, done_at |
 | `activities` | lead_id, contact_id, company_id (at least one), kind (`note`, `stage_change`), body |
+| `api_tokens` | name, token_hash, can_write, last_used_at, revoked_at |
 
 ## Stack
 
@@ -46,6 +47,8 @@ Same as ledger.
 - Go, Fiber v2, templ, htmx, plain CSS and JS
 - Postgres, `database/sql` with pgx, plain SQL (no ORM)
 - goose migrations, embedded, run on startup
+- Nightly `pg_dump` to Cloudflare R2, production only ([deploy.md](deploy.md))
+- Official Go MCP SDK, streamable HTTP at `/mcp`, bearer token
 - Docker Compose, on the same server as ledger
 - Address: `pipeline.example.com`
 
@@ -56,13 +59,25 @@ cmd/api          server
 cmd/createuser   make or reset the one account (no web signup)
 internal/database      connection, migrations
 internal/auth          sessions, passwords
+internal/apitokens     bearer tokens for MCP
+internal/mcp           tools, calling the domain packages
+internal/backup        dump, upload, retention
 internal/<domain>      all rules and SQL
 internal/server        handlers, middleware
 internal/views         templ
 web/static             CSS, JS
 ```
 
-Handlers are thin and write no SQL.
+Handlers and MCP tools are thin and write no SQL.
+
+## MCP
+
+So the pipeline can be managed from Claude Code.
+
+- Read: search, list leads and reminders, get one company, contact or lead.
+- Write (token needs `can_write`): create and update companies, contacts, leads, notes and reminders.
+- No delete.
+- Tokens are made and revoked on the Tokens page, and stored hashed. Resetting the account revokes them all.
 
 ## Ledger link
 
@@ -74,8 +89,8 @@ The app must still work when ledger is unreachable.
 
 ## Security
 
-- Every route requires auth except login, health and static files. A test walks the route table and fails on any unprotected route.
-- No signup page. Hashed passwords, rate-limited login, `HttpOnly` `Secure` `SameSite=Lax` cookie, origin check on writes.
+- Every route requires auth except login, health and static files. `/mcp` requires an API token. A test walks the route table and fails on any unprotected route.
+- No signup page. Hashed passwords, login rate-limited per address (IPv6 per /64) and capped at 50 failures an hour overall, `HttpOnly` `Secure` `SameSite=Lax` cookie, origin check on writes.
 - The ledger token, once the link is built, lives in `.env`.
 
 ## Checkpoints
@@ -87,4 +102,5 @@ Each ends with build and tests passing, docs updated, a local commit, and a stop
 | 0 | Decisions | Done: behavior and data model above |
 | 1 | Foundation: auth, schema, layout, test harness, Dockerfile, compose, Makefile | Log in locally, route auth test passes |
 | 2 | Core screens | Each thing in scope can be added, viewed, edited and found |
+| 2b | MCP and API tokens | Works from Claude Code |
 | 3 | Deploy and backups, **explicit go-ahead** | Live URL answers, a restore is proven |

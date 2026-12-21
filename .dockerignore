@@ -1,0 +1,9 @@
+.git
+.claude
+.env
+.env.*
+tmp/
+main
+**/*_templ.go
+docs/
+.claude

@@ -1,0 +1,79 @@
+package views
+
+import (
+	"pipeline/internal/contacts"
+	"pipeline/internal/field"
+	"pipeline/internal/leads"
+)
+
+type ContactForm struct{ CompanyID, Name, Email, Phone string }
+
+templ Contacts(list []contacts.Contact, query string, more bool) {
+	@Layout("Contacts", "/contacts") {
+		@PageHeader("Contacts") {
+			<a class="button" href="/contacts/new">New contact</a>
+		}
+		@SearchBox("/contacts", query)
+		if len(list) == 0 {
+			@EmptyState("No contacts to show.")
+		} else {
+			<ul class="items">
+				for _, c := range list {
+					<li class="item">
+						<div class="item-body">
+							<a href={ link("contacts", c.ID) }>{ c.Name }</a>
+							<p class="muted">
+								{ c.Company }
+								if c.Email != "" {
+									{ " " + c.Email }
+								}
+							</p>
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		@Truncated(more)
+	}
+}
+
+templ ContactEdit(heading, action, cancel string, f ContactForm, companies []field.Option, message string) {
+	@Layout(heading, "/contacts") {
+		@PageHeader(heading)
+		@ErrorMessage(message)
+		<form class="form" method="post" action={ templ.SafeURL(action) }>
+			@FormField("Name", "name", "text", f.Name, templ.Attributes{"required": true, "maxlength": "200"})
+			@Picker("Company", "company_id", companies, f.CompanyID)
+			@FormField("Email", "email", "email", f.Email, templ.Attributes{"maxlength": "200"})
+			@FormField("Phone", "phone", "tel", f.Phone, templ.Attributes{"maxlength": "200"})
+			@FormActions(cancel)
+		</form>
+	}
+}
+
+templ ContactShow(c contacts.Contact, work []leads.Lead, r Related) {
+	@Layout(c.Name, "/contacts") {
+		@PageHeader(c.Name) {
+			<a class="button button-quiet" href={ templ.SafeURL(path("contacts", c.ID) + "/edit") }>Edit</a>
+			<a class="button" href={ templ.SafeURL("/leads/new?contact_id=" + c.ID.String()) }>New lead</a>
+		}
+		@ErrorMessage(r.Message)
+		<dl class="details">
+			if c.CompanyID.Valid {
+				<dt>Company</dt>
+				<dd><a href={ link("companies", c.CompanyID.UUID) }>{ c.Company }</a></dd>
+			}
+			if c.Email != "" {
+				<dt>Email</dt>
+				<dd><a href={ templ.URL("mailto:" + c.Email) }>{ c.Email }</a></dd>
+			}
+			if c.Phone != "" {
+				<dt>Phone</dt>
+				<dd>{ c.Phone }</dd>
+			}
+		</dl>
+		<h2>Leads</h2>
+		@LeadList(work)
+		@RelatedSections(r)
+	}
+}

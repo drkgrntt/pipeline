@@ -1,0 +1,84 @@
+package views
+
+import (
+	"time"
+
+	"pipeline/internal/apitokens"
+)
+
+// TokensData is the API tokens page. Created holds a new token, shown once.
+type TokensData struct {
+	Tokens   []apitokens.Token
+	Location *time.Location
+	Name     string
+	CanWrite bool
+	Created  string
+	Error    string
+}
+
+func tokenTime(t *time.Time, loc *time.Location) string {
+	if t == nil {
+		return "never"
+	}
+	return t.In(loc).Format("2006-01-02 15:04")
+}
+
+templ Tokens(d TokensData) {
+	@Layout("API tokens", "/tokens") {
+		@PageHeader("API tokens")
+		<p class="muted">Tokens let Claude Code read and change your pipeline at /mcp.</p>
+		@ErrorMessage(d.Error)
+		if d.Created != "" {
+			<div class="form" role="status">
+				@FormField("New token. Copy it now, it won't be shown again.", "new_token", "text", d.Created, templ.Attributes{"readonly": true})
+			</div>
+		}
+		if len(d.Tokens) == 0 {
+			@EmptyState("No tokens yet.")
+		} else {
+			<ul class="items">
+				for _, t := range d.Tokens {
+					<li class="item">
+						<div class="item-body">
+							<span>{ t.Name }</span>
+							<p class="muted">
+								if t.CanWrite {
+									Read and write
+								} else {
+									Read only
+								}
+								· last used { tokenTime(t.LastUsedAt, d.Location) }
+							</p>
+						</div>
+						if t.RevokedAt == nil {
+							<a href={ templ.SafeURL(path("tokens", t.ID) + "/revoke") }>Revoke</a>
+						} else {
+							<span class="muted">Revoked</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+		<h2>New token</h2>
+		<form method="post" action="/tokens" class="form">
+			@FormField("Name", "name", "text", d.Name, templ.Attributes{"required": true, "maxlength": "100"})
+			<div>
+				<label><input type="checkbox" name="can_write" value="1" checked?={ d.CanWrite }/> Allow changes</label>
+			</div>
+			<div class="actions"><button type="submit">Create token</button></div>
+		</form>
+	}
+}
+
+templ TokenRevoke(t apitokens.Token) {
+	@Layout("Revoke token", "/tokens") {
+		@PageHeader("Revoke token")
+		<p>Revoke the token { t.Name }? Anything using it stops working.</p>
+		<form method="post" action={ templ.SafeURL(path("tokens", t.ID) + "/revoke") }>
+			<div class="actions">
+				<button type="submit" class="button-danger">Revoke</button>
+				<a class="button button-quiet" href="/tokens">Cancel</a>
+			</div>
+		</form>
+	}
+}

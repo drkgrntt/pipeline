@@ -1,0 +1,32 @@
+package views
+
+import (
+	"fmt"
+
+	"pipeline/internal/dates"
+	"pipeline/internal/leads"
+	"pipeline/internal/money"
+	"pipeline/internal/reminders"
+)
+
+templ Home(due []reminders.Reminder, today dates.Date, totals []leads.StageTotal) {
+	@Layout("Home", "/") {
+		@PageHeader("Home") {
+			<a class="button" href="/leads/new">New lead</a>
+		}
+		<h2>Follow up this week</h2>
+		@ReminderList(due, today, "home")
+		<h2>Pipeline</h2>
+		<ul class="stages">
+			for _, t := range totals {
+				<li>
+					<a href={ templ.SafeURL("/leads?stage=" + t.Stage) }>
+						<span>{ title(t.Stage) }</span>
+						<strong>{ fmt.Sprint(t.Count) }</strong>
+						<span class="muted">${ money.Format(t.ValueCents) }</span>
+					</a>
+				</li>
+			}
+		</ul>
+	}
+}

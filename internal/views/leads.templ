@@ -1,0 +1,120 @@
+package views
+
+import (
+	"pipeline/internal/field"
+	"pipeline/internal/leads"
+)
+
+type LeadForm struct{ CompanyID, ContactID, Title, Stage, Value string }
+
+templ LeadList(list []leads.Lead) {
+	if len(list) == 0 {
+		@EmptyState("No leads.")
+	} else {
+		<ul class="items">
+			for _, l := range list {
+				<li class="item">
+					<div class="item-body">
+						<a href={ link("leads", l.ID) }>{ l.Title }</a>
+						<p class="muted">
+							{ title(l.Stage) }
+							if l.Company != "" {
+								· { l.Company }
+							}
+							if l.Contact != "" {
+								· { l.Contact }
+							}
+						</p>
+					</div>
+					<span class="num">{ dollars(l.ValueCents) }</span>
+				</li>
+			}
+		</ul>
+	}
+}
+
+func inStage(list []leads.Lead, stage string) (out []leads.Lead) {
+	for _, l := range list {
+		if l.Stage == stage {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Leads is the pipeline. stage narrows it to one stage.
+templ Leads(list []leads.Lead, stage, query string, more bool) {
+	@Layout("Leads", "/leads") {
+		@PageHeader("Leads") {
+			if stage != "" {
+				<a class="button button-quiet" href="/leads">All stages</a>
+			}
+			<a class="button" href="/leads/new">New lead</a>
+		}
+		@SearchBox("/leads", query)
+		for _, s := range leads.Stages {
+			if (stage == "" && len(inStage(list, s)) > 0) || stage == s {
+				<h2>{ title(s) }</h2>
+				@LeadList(inStage(list, s))
+			}
+		}
+		if len(list) == 0 && stage == "" {
+			@EmptyState("No leads to show.")
+		}
+		@Truncated(more)
+	}
+}
+
+templ StagePicker(value string) {
+	<div class="field">
+		<label for="stage">Stage</label>
+		<select id="stage" name="stage">
+			for _, s := range leads.Stages {
+				<option value={ s } selected?={ s == value }>{ title(s) }</option>
+			}
+		</select>
+	</div>
+}
+
+templ LeadEdit(heading, action, cancel string, f LeadForm, companies, people []field.Option, message string) {
+	@Layout(heading, "/leads") {
+		@PageHeader(heading)
+		@ErrorMessage(message)
+		<form class="form" method="post" action={ templ.SafeURL(action) }>
+			@FormField("Title", "title", "text", f.Title, templ.Attributes{"required": true, "maxlength": "200"})
+			@Picker("Company", "company_id", companies, f.CompanyID)
+			@Picker("Contact", "contact_id", people, f.ContactID)
+			@StagePicker(f.Stage)
+			@FormField("Estimated value (dollars, optional)", "value", "text", f.Value, templ.Attributes{"inputmode": "decimal"})
+			@FormActions(cancel)
+		</form>
+	}
+}
+
+templ LeadShow(l leads.Lead, r Related) {
+	@Layout(l.Title, "/leads") {
+		@PageHeader(l.Title) {
+			<a class="button button-quiet" href={ templ.SafeURL(path("leads", l.ID) + "/edit") }>Edit</a>
+		}
+		@ErrorMessage(r.Message)
+		<dl class="details">
+			if l.CompanyID.Valid {
+				<dt>Company</dt>
+				<dd><a href={ link("companies", l.CompanyID.UUID) }>{ l.Company }</a></dd>
+			}
+			if l.ContactID.Valid {
+				<dt>Contact</dt>
+				<dd><a href={ link("contacts", l.ContactID.UUID) }>{ l.Contact }</a></dd>
+			}
+			if l.ValueCents != nil {
+				<dt>Estimated value</dt>
+				<dd>{ dollars(l.ValueCents) }</dd>
+			}
+		</dl>
+		<form class="inline-form" method="post" action={ templ.SafeURL(path("leads", l.ID) + "/stage") }>
+			@StagePicker(l.Stage)
+			<button type="submit">Move</button>
+		</form>
+		@RelatedSections(r)
+	}
+}
