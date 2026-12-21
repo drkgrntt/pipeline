@@ -10,7 +10,7 @@ Done means: the app is deployed behind auth, the core screens work on a phone, a
 
 ## Scope
 
-In: contacts and companies, leads with pipeline stages, follow-up reminders, notes and activity log, simple search, MCP (added 2026-12-20).
+In: contacts and companies, leads with pipeline stages, follow-up reminders, notes and activity log, simple search, MCP (added 2026-12-20), installable on a phone as a PWA (added 2026-12-20; needs a connection).
 
 Out for now: emailed reminders, data import, editable stages, email sync, invoicing (ledger does that), multiple users. Ask before adding any of these.
 

@@ -14,3 +14,4 @@ Add new ones at the bottom. Don't rewrite old ones, supersede them.
 | A lead with only a contact takes that contact's company | It then shows on the company page | It doesn't follow if the contact changes company |
 | Nightly backups to R2 with retention, copied from ledger | Known to restore with the same script | AWS SDK dependency. Failures are only logged, since there is no email |
 | Cap failed logins at 50 an hour across all addresses | Stops guessing spread over many addresses | An attack can lock the owner out for up to an hour. A restart clears it |
+| PWA caches only an offline page and the stylesheet | Contact data is never stored on the phone | Nothing can be read or added offline |

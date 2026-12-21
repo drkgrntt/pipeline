@@ -36,6 +36,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 100%/1.5 system-ui, sans-serif;
+  /* Long URLs and emails must not widen the page. */
+  overflow-wrap: break-word;
 }
 
 a { color: var(--accent); }
@@ -52,7 +54,7 @@ h1 { font-size: 1.5rem; margin: 0; }
 
 .nav {
   display: flex;
-  overflow-x: auto;
+  flex-wrap: wrap;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   padding: 0 var(--space-2);
@@ -77,6 +79,8 @@ h1 { font-size: 1.5rem; margin: 0; }
   align-items: center;
   margin-bottom: var(--space-3);
 }
+/* A flex item only shrinks below its longest word with these. */
+.page-header h1 { min-width: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .form { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -195,3 +199,12 @@ summary { cursor: pointer; padding: var(--space-2) 0; color: var(--accent); }
   color: var(--text);
 }
 .stages strong { font-size: 1.5rem; }
+
+/* Bigger tap targets on touch screens. Padding on an inline link grows what can
+   be tapped without moving the text around it. */
+@media (pointer: coarse) {
+  .brand, .nav a, label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; min-height: 2.75rem; gap: var(--space-2); }
+  summary { padding: var(--space-3) 0; }
+  .muted a, .details a, .item-body > a, .item > a { padding: 0.625rem 0; }
+  .muted a { padding-inline: 0.25rem; }
+}

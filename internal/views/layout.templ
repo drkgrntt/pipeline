@@ -24,6 +24,12 @@ templ document(title string) {
 			<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'/>
 			<title>{ title } · pipeline</title>
 			<link rel="stylesheet" href="/static/css/app.css"/>
+			<link rel="manifest" href="/static/manifest.json"/>
+			<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+			<link rel="icon" href="/static/icons/icon-192.png"/>
+			<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"/>
+			<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e1e22"/>
+			<script src="/static/js/app.js" defer></script>
 			<script src="/static/js/htmx.min.js" defer></script>
 		</head>
 		<body>

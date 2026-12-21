@@ -6,6 +6,8 @@ Start here. Update at every checkpoint and before stopping.
 
 **Live at https://pipeline.example.com** (deployed 2026-12-20). No git remote.
 
+Phone layout fixes and PWA install are built but **not committed or deployed**.
+
 ## Needs the user
 
 - [x] Token made and Claude Code connected over MCP.
@@ -31,7 +33,8 @@ Start here. Update at every checkpoint and before stopping.
 
 ## Not verified
 
-- Screens were checked in headless Chromium (375 and 1280px, a few pages), not on real devices.
+- Screens were checked in headless Chromium (320 to 768px), not on real devices.
+- PWA: Chromium reports it installable and the offline page works. Not installed on a real phone, and iOS is untested.
 
 ## Known limits
 
@@ -48,3 +51,4 @@ Start here. Update at every checkpoint and before stopping.
 - 2026-12-20: added backups, restore test and deploy files.
 - 2026-12-20: deployed. Signed-out requests are redirected and `/mcp` refuses them.
 - 2026-12-20: fixed the review findings (rate limits, tokens on reset, fasthttp) and redeployed.
+- 2026-12-20: fixed the phone menu, overflow and tap targets; added PWA install.
