@@ -10,7 +10,7 @@ Every step here touches production and needs the user's go-ahead.
 
 ## 1. Code and env
 
-There is no git remote. Copy the repo with a `git bundle`, then `cp .env.example .env`,
+Clone the repo onto the server (or copy it with a `git bundle`), then `cp .env.example .env`,
 `chmod 600 .env` and set:
 
 | Name | Value |

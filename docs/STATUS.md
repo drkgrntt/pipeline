@@ -4,7 +4,7 @@ Start here. Update at every checkpoint and before stopping.
 
 ## Now
 
-**Live at https://pipeline.example.com** (deployed 2026-12-20). No git remote.
+**Live** (deployed 2026-12-20). The address is in `docs/PRIVATE.md`.
 
 Phone layout fixes and PWA install deployed 2026-12-20.
 
