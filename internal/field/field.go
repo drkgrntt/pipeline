@@ -123,3 +123,23 @@ func OneRow(res sql.Result, err error) error {
 	}
 	return err
 }
+
+// SetArchived hides a record from lists and pickers, or brings it back. table
+// is a constant from the calling package, never user input. Archiving twice is
+// not an error.
+func SetArchived(ctx context.Context, db *sql.DB, table string, id uuid.UUID, archived bool) error {
+	return OneRow(db.ExecContext(ctx, `UPDATE `+table+` SET
+		archived_at = CASE WHEN $2 THEN COALESCE(archived_at, now()) END, updated_at = now()
+		WHERE id = $1`, id, archived))
+}
+
+// Remove deletes a record that nothing refers to. If something does, the
+// database refuses and the user is told to archive instead.
+func Remove(ctx context.Context, db *sql.DB, table string, id uuid.UUID, what string) error {
+	res, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = $1`, id)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" {
+		return apperr.Invalid("This " + what + " still has things attached (contacts, leads, notes or reminders). Archive it instead.")
+	}
+	return OneRow(res, err)
+}

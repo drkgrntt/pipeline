@@ -43,12 +43,13 @@ func inStage(list []leads.Lead, stage string) (out []leads.Lead) {
 }
 
 // Leads is the pipeline. stage narrows it to one stage.
-templ Leads(list []leads.Lead, stage, query string, more bool) {
+templ Leads(list []leads.Lead, stage, query string, more, archived bool) {
 	@Layout("Leads", "/leads") {
 		@PageHeader("Leads") {
 			if stage != "" {
 				<a class="button button-quiet" href="/leads">All stages</a>
 			}
+			@ArchiveToggle("/leads", archived)
 			<a class="button" href="/leads/new">New lead</a>
 		}
 		@SearchBox("/leads", query)
@@ -96,6 +97,7 @@ templ LeadShow(l leads.Lead, r Related) {
 		@PageHeader(l.Title) {
 			<a class="button button-quiet" href={ templ.SafeURL(path("leads", l.ID) + "/edit") }>Edit</a>
 		}
+		@ArchivedNotice("leads", l.ID, l.Archived)
 		@ErrorMessage(r.Message)
 		<dl class="details">
 			if l.CompanyID.Valid {
@@ -116,5 +118,6 @@ templ LeadShow(l leads.Lead, r Related) {
 			<button type="submit">Move</button>
 		</form>
 		@RelatedSections(r)
+		@RecordActions("leads", l.ID, l.Archived)
 	}
 }

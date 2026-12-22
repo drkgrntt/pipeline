@@ -15,9 +15,10 @@ templ SearchBox(action, query string) {
 	</form>
 }
 
-templ Companies(list []companies.Company, query string, more bool) {
+templ Companies(list []companies.Company, query string, more, archived bool) {
 	@Layout("Companies", "/companies") {
 		@PageHeader("Companies") {
+			@ArchiveToggle("/companies", archived)
 			<a class="button" href="/companies/new">New company</a>
 		}
 		@SearchBox("/companies", query)
@@ -53,6 +54,7 @@ templ CompanyShow(c companies.Company, people []contacts.Contact, work []leads.L
 			<a class="button button-quiet" href={ templ.SafeURL("/contacts/new?company_id=" + c.ID.String()) }>New contact</a>
 			<a class="button" href={ templ.SafeURL("/leads/new?company_id=" + c.ID.String()) }>New lead</a>
 		}
+		@ArchivedNotice("companies", c.ID, c.Archived)
 		@ErrorMessage(r.Message)
 		if isWeb(c.Website) {
 			<p><a href={ templ.URL(c.Website) } rel="noreferrer">{ c.Website }</a></p>
@@ -72,5 +74,6 @@ templ CompanyShow(c companies.Company, people []contacts.Contact, work []leads.L
 		<h2>Leads</h2>
 		@LeadList(work)
 		@RelatedSections(r)
+		@RecordActions("companies", c.ID, c.Archived)
 	}
 }

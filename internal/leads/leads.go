@@ -29,6 +29,7 @@ type Lead struct {
 	Title      string        `json:"title"`
 	Stage      string        `json:"stage"`
 	ValueCents *int64        `json:"value_cents"` // nil when not estimated
+	Archived   bool          `json:"archived,omitempty"`
 }
 
 type Input struct {
@@ -59,13 +60,13 @@ func (in Input) clean() (Input, error) {
 
 const selectAll = `
 	SELECT l.id, l.company_id, l.contact_id, COALESCE(co.name, ''), COALESCE(c.name, ''),
-	       l.title, l.stage, l.value_cents
+	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL
 	FROM leads l
 	LEFT JOIN companies co ON co.id = l.company_id
 	LEFT JOIN contacts c ON c.id = l.contact_id`
 
 func scan(r field.Scanner, l *Lead) error {
-	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents)
+	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived)
 }
 
 func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
@@ -152,6 +153,7 @@ type Filter struct {
 	Query                string // part of the title, company or contact name
 	Stage                string // empty for all
 	CompanyID, ContactID uuid.NullUUID
+	Archived             bool // list the archived ones instead of the active ones
 }
 
 // List returns matching leads, most recently changed first. more means the
@@ -165,10 +167,21 @@ func List(ctx context.Context, db *sql.DB, f Filter) (list []Lead, more bool, er
 		  AND ($2 = '' OR l.stage = $2)
 		  AND ($3::uuid IS NULL OR l.company_id = $3)
 		  AND ($4::uuid IS NULL OR l.contact_id = $4)
-		ORDER BY l.updated_at DESC, l.id LIMIT $5`,
-		field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, field.ListLimit+1)
+		  AND (l.archived_at IS NOT NULL) = $5
+		ORDER BY l.updated_at DESC, l.id LIMIT $6`,
+		field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, f.Archived, field.ListLimit+1)
 	list, more = field.Cap(list)
 	return list, more, err
+}
+
+// Archive hides a lead from lists and totals, or brings it back.
+func Archive(ctx context.Context, db *sql.DB, id uuid.UUID, archived bool) error {
+	return field.SetArchived(ctx, db, "leads", id, archived)
+}
+
+// Delete removes a lead that has no notes, reminders or stage changes.
+func Delete(ctx context.Context, db *sql.DB, id uuid.UUID) error {
+	return field.Remove(ctx, db, "leads", id, "lead")
 }
 
 type StageTotal struct {
@@ -177,11 +190,11 @@ type StageTotal struct {
 	ValueCents int64
 }
 
-// Totals counts every lead by stage, in pipeline order.
+// Totals counts every active lead by stage, in pipeline order.
 func Totals(ctx context.Context, db *sql.DB) ([]StageTotal, error) {
 	rows, err := field.Collect(ctx, db, func(r field.Scanner, t *StageTotal) error {
 		return r.Scan(&t.Stage, &t.Count, &t.ValueCents)
-	}, `SELECT stage, count(*), COALESCE(sum(value_cents), 0)::bigint FROM leads GROUP BY stage`)
+	}, `SELECT stage, count(*), COALESCE(sum(value_cents), 0)::bigint FROM leads WHERE archived_at IS NULL GROUP BY stage`)
 	if err != nil {
 		return nil, err
 	}

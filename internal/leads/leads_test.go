@@ -139,3 +139,75 @@ func TestListAndTotals(t *testing.T) {
 		t.Errorf("totals: %+v", totals)
 	}
 }
+
+func TestArchivedLeadsLeaveListsAndTotalsButKeepTheirPage(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewDB(t)
+	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
+	keep := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Keep"}))
+	old := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Old"}))
+
+	if err := leads.Archive(ctx, db, old, true); err != nil {
+		t.Fatal(err)
+	}
+	active, _, _ := leads.List(ctx, db, leads.Filter{})
+	if len(active) != 1 || active[0].ID != keep {
+		t.Errorf("active list: %v", active)
+	}
+	gone, _, _ := leads.List(ctx, db, leads.Filter{Archived: true})
+	if len(gone) != 1 || gone[0].ID != old {
+		t.Errorf("archived list: %v", gone)
+	}
+	totals := must(leads.Totals(ctx, db))
+	if totals[0].Stage != "new" || totals[0].Count != 1 {
+		t.Errorf("totals still count the archived lead: %+v", totals[0])
+	}
+	if l := must(leads.Get(ctx, db, old)); !l.Archived || l.Title != "Old" {
+		t.Errorf("archived page: %+v", l)
+	}
+	if err := leads.Archive(ctx, db, old, false); err != nil {
+		t.Fatal(err)
+	}
+	if active, _, _ := leads.List(ctx, db, leads.Filter{}); len(active) != 2 {
+		t.Errorf("after restore: %v", active)
+	}
+}
+
+func TestArchiveOrDeleteUnknownLead(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewDB(t)
+	if err := leads.Archive(ctx, db, uuid.New(), true); !errors.Is(err, apperr.ErrNotFound) {
+		t.Errorf("archive: %v", err)
+	}
+	if err := leads.Delete(ctx, db, uuid.New()); !errors.Is(err, apperr.ErrNotFound) {
+		t.Errorf("delete: %v", err)
+	}
+}
+
+func TestDeleteALeadOnlyWhenNothingIsAttached(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewDB(t)
+	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
+	empty := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Empty"}))
+	moved := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Moved"}))
+	noted := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Noted"}))
+	must(activities.AddNote(ctx, db, links.Lead(noted), "Called"))
+	if err := leads.SetStage(ctx, db, moved, "contacted"); err != nil { // logs a stage change
+		t.Fatal(err)
+	}
+
+	if err := leads.Delete(ctx, db, empty); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := leads.Get(ctx, db, empty); !errors.Is(err, apperr.ErrNotFound) {
+		t.Errorf("after delete: %v", err)
+	}
+	for _, id := range []uuid.UUID{moved, noted} {
+		if _, ok := apperr.Message(leads.Delete(ctx, db, id)); !ok {
+			t.Errorf("lead %s: want a message for the user", id)
+		}
+		if _, err := leads.Get(ctx, db, id); err != nil {
+			t.Errorf("lead was deleted anyway: %v", err)
+		}
+	}
+}

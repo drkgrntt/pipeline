@@ -55,11 +55,12 @@ func init() {
 
 		app.Get("/leads", func(c *fiber.Ctx) error {
 			q, stage := c.Query("q"), c.Query("stage")
-			list, more, err := leads.List(c.UserContext(), d.DB, leads.Filter{Query: q, Stage: stage})
+			archived := c.Query("archived") == "1"
+			list, more, err := leads.List(c.UserContext(), d.DB, leads.Filter{Query: q, Stage: stage, Archived: archived})
 			if err != nil {
 				return err
 			}
-			return Render(c, views.Leads(list, stage, q, more))
+			return Render(c, views.Leads(list, stage, q, more, archived))
 		})
 
 		app.Get("/leads/new", func(c *fiber.Ctx) error {

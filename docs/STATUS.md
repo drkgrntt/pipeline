@@ -15,7 +15,7 @@ Phone layout fixes and PWA install deployed 2026-12-20.
 
 ### Choices to confirm
 
-- Nothing can be deleted. Reminders can only be marked done.
+- Companies, contacts and leads can be archived (hidden from lists, pickers, search, totals and MCP; the page and history stay, with a Restore button; lists have a "Show archived" link) and deleted only when nothing is attached, after a confirm page. Notes and reminders can't be deleted; reminders can only be marked done. MCP can't archive or delete. Archived records' open reminders still show on Home.
 - Automatic stage-change entries can't be edited.
 - A company or contact page shows the notes and reminders of everything under it.
 - A lead with only a contact takes that contact's company, and keeps it if the contact moves.
@@ -46,10 +46,10 @@ Phone layout fixes and PWA install deployed 2026-12-20.
 
 ## Later
 
-- [ ] Delete and archive in the web app, so empty or stale records can be cleared (first case: an
-      empty company). Archive hides a record from lists and pickers but keeps its history. Delete only
-      when nothing is attached (no contacts, leads, notes or reminders), with a confirm step. No delete
-      tool in MCP. Add tests for auth, unknown id and deleting a record that has something attached.
+- [x] Delete and archive in the web app (branch `archive-and-delete`, 2026-12-21, not merged or deployed;
+      migration 00003 adds `archived_at` and runs on startup). Known edges: a lead whose company is
+      archived can't pick that company when edited (pickers hide archived records); a lead that has
+      ever changed stage has a log entry, so it can only be archived.
 
 ## Log
 

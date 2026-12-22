@@ -8,9 +8,10 @@ import (
 
 type ContactForm struct{ CompanyID, Name, Email, Phone string }
 
-templ Contacts(list []contacts.Contact, query string, more bool) {
+templ Contacts(list []contacts.Contact, query string, more, archived bool) {
 	@Layout("Contacts", "/contacts") {
 		@PageHeader("Contacts") {
+			@ArchiveToggle("/contacts", archived)
 			<a class="button" href="/contacts/new">New contact</a>
 		}
 		@SearchBox("/contacts", query)
@@ -57,6 +58,7 @@ templ ContactShow(c contacts.Contact, work []leads.Lead, r Related) {
 			<a class="button button-quiet" href={ templ.SafeURL(path("contacts", c.ID) + "/edit") }>Edit</a>
 			<a class="button" href={ templ.SafeURL("/leads/new?contact_id=" + c.ID.String()) }>New lead</a>
 		}
+		@ArchivedNotice("contacts", c.ID, c.Archived)
 		@ErrorMessage(r.Message)
 		<dl class="details">
 			if c.CompanyID.Valid {
@@ -75,5 +77,6 @@ templ ContactShow(c contacts.Contact, work []leads.Lead, r Related) {
 		<h2>Leads</h2>
 		@LeadList(work)
 		@RelatedSections(r)
+		@RecordActions("contacts", c.ID, c.Archived)
 	}
 }

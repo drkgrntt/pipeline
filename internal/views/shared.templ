@@ -3,6 +3,8 @@ package views
 import (
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"pipeline/internal/dates"
 	"pipeline/internal/field"
 	"pipeline/internal/reminders"
@@ -130,4 +132,50 @@ templ RelatedSections(r Related) {
 		</ul>
 	}
 	@Truncated(r.MoreHistory)
+}
+
+// ArchiveToggle switches a list between active and archived records.
+templ ArchiveToggle(base string, archived bool) {
+	if archived {
+		<a class="button button-quiet" href={ templ.SafeURL(base) }>Show active</a>
+	} else {
+		<a class="button button-quiet" href={ templ.SafeURL(base + "?archived=1") }>Show archived</a>
+	}
+}
+
+// ArchivedNotice tops the page of an archived record, with the way back.
+templ ArchivedNotice(kind string, id uuid.UUID, archived bool) {
+	if archived {
+		<form class="inline-form" method="post" action={ templ.SafeURL(path(kind, id) + "/unarchive") }>
+			<p class="muted">Archived. Hidden from lists and pickers, with its history kept.</p>
+			<button type="submit">Restore</button>
+		</form>
+	}
+}
+
+// RecordActions ends the page of a record: archive it, or delete it when
+// nothing is attached.
+templ RecordActions(kind string, id uuid.UUID, archived bool) {
+	<div class="actions">
+		if !archived {
+			<form method="post" action={ templ.SafeURL(path(kind, id) + "/archive") }>
+				<button type="submit" class="button-quiet">Archive</button>
+			</form>
+		}
+		<a class="button button-danger" href={ templ.SafeURL(path(kind, id) + "/delete") }>Delete</a>
+	</div>
+}
+
+// ConfirmDelete is the page between "Delete" and the record being gone.
+templ ConfirmDelete(kind, heading, name string, id uuid.UUID, message string) {
+	@Layout(heading, "/"+kind) {
+		@PageHeader(heading)
+		@ErrorMessage(message)
+		<p>Delete <strong>{ name }</strong>? This cannot be undone.</p>
+		<p class="muted">Only a record with nothing attached can be deleted. Otherwise archive it.</p>
+		<form class="actions" method="post" action={ templ.SafeURL(path(kind, id) + "/delete") }>
+			<button type="submit" class="button-danger">Delete</button>
+			<a class="button button-quiet" href={ link(kind, id) }>Cancel</a>
+		</form>
+	}
 }

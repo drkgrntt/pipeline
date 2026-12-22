@@ -19,11 +19,16 @@ func init() {
 	Register(func(app fiber.Router, d Deps) {
 		app.Get("/companies", func(c *fiber.Ctx) error {
 			q := c.Query("q")
-			list, more, err := companies.List(c.UserContext(), d.DB, q)
+			archived := c.Query("archived") == "1"
+			list := companies.List
+			if archived {
+				list = companies.ListArchived
+			}
+			found, more, err := list(c.UserContext(), d.DB, q)
 			if err != nil {
 				return err
 			}
-			return Render(c, views.Companies(list, q, more))
+			return Render(c, views.Companies(found, q, more, archived))
 		})
 
 		// Before /companies/:id, which would otherwise take "new" as an id.

@@ -34,11 +34,12 @@ func init() {
 
 		app.Get("/contacts", func(c *fiber.Ctx) error {
 			q := c.Query("q")
-			list, more, err := contacts.List(c.UserContext(), d.DB, contacts.Filter{Query: q})
+			archived := c.Query("archived") == "1"
+			list, more, err := contacts.List(c.UserContext(), d.DB, contacts.Filter{Query: q, Archived: archived})
 			if err != nil {
 				return err
 			}
-			return Render(c, views.Contacts(list, q, more))
+			return Render(c, views.Contacts(list, q, more, archived))
 		})
 
 		app.Get("/contacts/new", func(c *fiber.Ctx) error {
