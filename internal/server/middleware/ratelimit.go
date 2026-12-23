@@ -85,10 +85,20 @@ func (b *Budget) Take() bool { return b.l.allow("", b.now()) }
 // Refund returns an attempt that turned out to be good.
 func (b *Budget) Refund() { b.l.refund("") }
 
-// clientKey trusts X-Real-IP because nginx sets it and the server only listens
-// on loopback. The socket address alone would always be the proxy's.
+// clientKey identifies the visitor for rate limiting. Production traffic arrives
+// through the Cloudflare tunnel, which sets CF-Connecting-IP and overwrites any
+// value the visitor sent; the server only listens on loopback, so nothing else
+// can reach it. X-Real-IP (set by nginx) is the fallback for local runs and
+// for any host still behind nginx. The socket address alone would always be the
+// proxy's.
 func clientKey(c *fiber.Ctx) string {
-	ip := strings.TrimSpace(c.Get("X-Real-IP"))
+	ip := ""
+	if a, err := netip.ParseAddr(strings.TrimSpace(c.Get("CF-Connecting-IP"))); err == nil {
+		ip = a.String()
+	}
+	if ip == "" {
+		ip = strings.TrimSpace(c.Get("X-Real-IP"))
+	}
 	if ip == "" {
 		ip = c.IP()
 	}
