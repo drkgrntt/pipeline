@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -165,7 +166,8 @@ func TestOnlyAnOwnerManagesTokens(t *testing.T) {
 		t.Errorf("owner: GET /tokens %d", got)
 	}
 
-	if err := x.d.Auth.AddMember(ctx, alice, uuid.MustParse(x.a.org), auth.RoleMember); err != nil {
+	// AddMember refuses to demote the last owner, so change the role directly.
+	if _, err := x.d.DB.Exec(`UPDATE memberships SET role = 'member' WHERE user_id = $1 AND org_id = $2`, alice, x.a.org); err != nil {
 		t.Fatal(err)
 	}
 	if body := x.web.get("/"); strings.Contains(body, `href="/tokens"`) {
@@ -190,4 +192,99 @@ func TestOnlyAnOwnerManagesTokens(t *testing.T) {
 	}
 	// The rest of the org's records stay open to a member.
 	x.web.get("/companies/"+x.a.company, "Alpha")
+}
+
+// The last owner cannot be demoted, so an org always has someone who can manage it.
+func TestTheLastOwnerCannotBeDemoted(t *testing.T) {
+	_, d := newApp(t)
+	ctx := context.Background()
+	org, _ := d.Auth.CreateOrg(ctx, "Solo Org")
+	one, err := d.Auth.CreateUser(ctx, "one@b.co", "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, _ := d.Auth.CreateUser(ctx, "two@b.co", "password123")
+	if err := d.Auth.AddMember(ctx, one, org, auth.RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Auth.AddMember(ctx, one, org, auth.RoleMember); err == nil {
+		t.Fatal("the only owner was demoted")
+	}
+	if role, _ := d.Auth.RoleIn(ctx, one, org); role != auth.RoleOwner {
+		t.Errorf("role after the refused demotion: %q", role)
+	}
+	if err := d.Auth.AddMember(ctx, two, org, auth.RoleMember); err != nil {
+		t.Fatalf("adding a member: %v", err)
+	}
+	if err := d.Auth.AddMember(ctx, two, org, auth.RoleOwner); err != nil {
+		t.Fatalf("promoting: %v", err)
+	}
+	if err := d.Auth.AddMember(ctx, one, org, auth.RoleMember); err != nil {
+		t.Errorf("demoting one of two owners: %v", err)
+	}
+	if err := d.Auth.AddMember(ctx, two, org, auth.RoleMember); err == nil {
+		t.Error("the new last owner was demoted")
+	}
+}
+
+// A bad org or role leaves no half-made account to trip over on the retry.
+func TestCreateUserInOrgIsAllOrNothing(t *testing.T) {
+	_, d := newApp(t)
+	ctx := context.Background()
+	org, _ := d.Auth.CreateOrg(ctx, "Real Org")
+	count := func() (n int) {
+		if err := d.DB.QueryRow(`SELECT count(*) FROM users`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := d.Auth.CreateUserInOrg(ctx, "new@b.co", "password123", uuid.New(), auth.RoleMember); err == nil {
+		t.Error("an account was made in an org that does not exist")
+	}
+	if _, err := d.Auth.CreateUserInOrg(ctx, "new@b.co", "password123", org, "admin"); err == nil {
+		t.Error("an account was made with a made-up role")
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("%d users left behind by failed creates", n)
+	}
+	id, err := d.Auth.CreateUserInOrg(ctx, "new@b.co", "password123", org, auth.RoleMember)
+	if err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	if role, err := d.Auth.RoleIn(ctx, id, org); err != nil || role != auth.RoleMember {
+		t.Errorf("role %q (%v)", role, err)
+	}
+	if _, err := d.Auth.CreateUserInOrg(ctx, "NEW@b.co", "password123", org, auth.RoleMember); !errors.Is(err, auth.ErrUserExists) {
+		t.Errorf("a duplicate email: %v", err)
+	}
+}
+
+// Changing a password signs the account out of every org, together with the change.
+func TestSetPasswordEndsSessionsInEveryOrg(t *testing.T) {
+	_, d := newApp(t)
+	ctx := context.Background()
+	first, _ := d.Auth.CreateOrg(ctx, "First Org")
+	second, _ := d.Auth.CreateOrg(ctx, "Second Org")
+	id, _ := d.Auth.CreateUser(ctx, "me@b.co", "password123")
+	other, _ := d.Auth.CreateUser(ctx, "other@b.co", "password123")
+	for _, org := range []uuid.UUID{first, second} {
+		for _, u := range []uuid.UUID{id, other} {
+			if err := d.Auth.AddMember(ctx, u, org, auth.RoleMember); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Auth.CreateSession(ctx, u, org, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := d.Auth.SetPassword(ctx, "me@b.co", "newpassword123"); err != nil {
+		t.Fatal(err)
+	}
+	var mine, theirs int
+	if err := d.DB.QueryRow(`SELECT count(*) FILTER (WHERE user_id = $1), count(*) FILTER (WHERE user_id = $2) FROM sessions`, id, other).Scan(&mine, &theirs); err != nil {
+		t.Fatal(err)
+	}
+	if mine != 0 || theirs != 2 {
+		t.Errorf("sessions left: mine %d (want 0), the other account's %d (want 2)", mine, theirs)
+	}
 }

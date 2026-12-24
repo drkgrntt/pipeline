@@ -25,7 +25,8 @@ Built on this branch (not merged, not deployed):
 - `createorg`, and `createuser` that only creates (`-join` and `-reset` are
   separate). A password reset signs that account out and leaves the org's API
   tokens; before, it revoked every token.
-- Failed logins: 10 an hour per account and 500 across all (was 50 across all).
+- Failed logins: 10 an hour per address and account, 100 per account from anywhere, no cap across accounts (was 50 across all).
+- The last owner of an org cannot be demoted. Rolling back the migrations is refused once a second org exists.
 - Not built: a screen to manage members (use `createuser -join`), row-level
   security, per-org settings.
 

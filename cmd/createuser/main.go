@@ -30,7 +30,7 @@ func main() {
 	var o options
 	flag.StringVar(&o.email, "email", "", "login email (required)")
 	flag.StringVar(&o.org, "org", "", "org id, from createorg (required to create or join)")
-	flag.StringVar(&o.role, "role", auth.RoleMember, "owner or member")
+	flag.StringVar(&o.role, "role", "", "owner or member (default: owner for an org with no owner, else member; -join keeps an existing role)")
 	flag.BoolVar(&o.reset, "reset", false, "change this existing account's password; no org needed")
 	flag.BoolVar(&o.join, "join", false, "add this existing account to -org; no password asked")
 	flag.Parse()
@@ -80,24 +80,52 @@ func run(o options) error {
 		if err != nil {
 			return err
 		}
-		if err := svc.AddMember(ctx, id, org, o.role); err != nil {
+		role := o.role
+		if role == "" {
+			// No -role: never change a role someone already has.
+			if have, err := svc.RoleIn(ctx, id, org); err == nil {
+				fmt.Println("Already in the org as", have+"; role unchanged. Pass -role to change it.")
+				return nil
+			}
+			if role, err = defaultRole(ctx, svc, org); err != nil {
+				return err
+			}
+		}
+		if err := svc.AddMember(ctx, id, org, role); err != nil {
 			return err
 		}
-		fmt.Println("Added to the org as", o.role+".")
+		fmt.Println("Added to the org as", role+".")
 	default:
-		id, err := svc.CreateUser(ctx, o.email, password)
+		role := o.role
+		if role == "" {
+			var err error
+			if role, err = defaultRole(ctx, svc, org); err != nil {
+				return err
+			}
+		}
+		_, err := svc.CreateUserInOrg(ctx, o.email, password, org, role)
 		if errors.Is(err, auth.ErrUserExists) {
 			return errors.New("that email already has an account; use -join to add it to an org or -reset to change its password")
 		}
 		if err != nil {
 			return err
 		}
-		if err := svc.AddMember(ctx, id, org, o.role); err != nil {
-			return err
-		}
-		fmt.Println("Account created in the org as", o.role+".")
+		fmt.Println("Account created in the org as", role+".")
 	}
 	return nil
+}
+
+// defaultRole is owner for an org that has none, so the first account of a new
+// org can manage it, and member after that.
+func defaultRole(ctx context.Context, svc *auth.Service, org uuid.UUID) (string, error) {
+	has, err := svc.HasOwner(ctx, org)
+	if err != nil {
+		return "", err
+	}
+	if has {
+		return auth.RoleMember, nil
+	}
+	return auth.RoleOwner, nil
 }
 
 // readPassword prompts without echo on a terminal, else reads a line of stdin.

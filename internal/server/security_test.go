@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"pipeline/internal/auth"
 	"pipeline/internal/server"
 	"pipeline/internal/server/deps"
+	"pipeline/internal/server/middleware"
 	"pipeline/internal/testutil"
 )
 
@@ -60,7 +62,9 @@ func TestLoginLimitCoversAnIPv6Block(t *testing.T) {
 	}
 }
 
-func TestFailedLoginsAreCappedPerAccountAcrossAddresses(t *testing.T) {
+// Someone who knows an email and fails ten times is stopped, but only from their
+// own address: the real person elsewhere still gets in.
+func TestFailedLoginsLockOnlyTheAddressThatFailed(t *testing.T) {
 	try, later, _ := loginFrom(t)
 	// Successful logins don't use up the allowance.
 	for i := range 5 {
@@ -69,18 +73,64 @@ func TestFailedLoginsAreCappedPerAccountAcrossAddresses(t *testing.T) {
 		}
 	}
 	for i := range 10 {
-		if got := try(fmt.Sprintf("10.0.%d.1", i), false); got != 422 {
+		if got := try("10.0.0.1", false); got != 422 {
 			t.Fatalf("try %d: %d", i, got)
 		}
 	}
 	for _, good := range []bool{false, true} {
-		if got := try("10.1.0.1", good); got != 429 {
-			t.Errorf("over the cap, good=%v: %d", good, got)
+		if got := try("10.0.0.1", good); got != 429 {
+			t.Errorf("over the cap from the same address, good=%v: %d", good, got)
 		}
 	}
-	later(time.Hour)
 	if got := try("10.1.0.1", true); got != 303 {
+		t.Errorf("the owner from another address: %d, want 303", got)
+	}
+	later(time.Hour)
+	if got := try("10.0.0.1", true); got != 303 {
 		t.Errorf("after an hour: %d", got)
+	}
+}
+
+// Guessing spread over many addresses is still capped per account (100 an hour).
+func TestFailedLoginsAreCappedPerAccountAcrossAddresses(t *testing.T) {
+	try, later, _ := loginFrom(t)
+	for i := range 100 {
+		if got := try(fmt.Sprintf("10.%d.%d.1", i/200, i%200), false); got != 422 {
+			t.Fatalf("try %d: %d", i, got)
+		}
+	}
+	if got := try("10.7.7.7", true); got != 429 {
+		t.Errorf("over the account cap: %d, want 429", got)
+	}
+	later(time.Hour)
+	if got := try("10.7.7.7", true); got != 303 {
+		t.Errorf("after an hour: %d", got)
+	}
+}
+
+// A flood at one account never blocks a login to another, from anywhere.
+func TestNoCapAcrossAccounts(t *testing.T) {
+	_, d := newApp(t)
+	ctx := context.Background()
+	addUser(t, d)
+	other, _ := d.Auth.CreateUser(ctx, "other@b.co", "password123")
+	if err := d.Auth.AddMember(ctx, other, ensureOrg(t, d), auth.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	b := middleware.NewBudget(10, 100, time.Hour, time.Now)
+	for i := range 1000 {
+		b.Take(fmt.Sprintf("c%d", i), fmt.Sprintf("victim%d@b.co", i))
+	}
+	if !b.Take("anyone", "other@b.co") {
+		t.Error("a flood across accounts blocked another account")
+	}
+}
+
+// An email longer than any address is refused before it is kept as a budget key.
+func TestLoginRefusesAnEnormousEmail(t *testing.T) {
+	_, _, guess := loginFrom(t)
+	if got := guess("10.4.4.4", strings.Repeat("a", 5000)+"@b.co"); got != 422 {
+		t.Errorf("enormous email: %d, want 422", got)
 	}
 }
 
@@ -108,8 +158,9 @@ func TestOneAccountsFailuresDoNotLockOutAnother(t *testing.T) {
 			t.Fatalf("try %d: %d", i, got)
 		}
 	}
-	if got := post("a@b.co", "password123", "10.3.0.1"); got != 429 {
-		t.Errorf("the guessed account: %d, want 429", got)
+	// Ten failures from ten addresses are under the account cap: the owner is not locked out.
+	if got := post("a@b.co", "password123", "10.3.0.1"); got != 303 {
+		t.Errorf("the guessed account: %d, want 303", got)
 	}
 	if got := post("other@b.co", "password123", "10.3.0.2"); got != 303 {
 		t.Errorf("another account: %d, want 303", got)

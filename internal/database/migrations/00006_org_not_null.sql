@@ -21,6 +21,17 @@ DROP INDEX reminders_open_due_idx;
 CREATE INDEX reminders_open_due_idx ON reminders (org_id, due_on) WHERE done_at IS NULL;
 
 -- +goose Down
+-- Going back merges every org's rows into one dataset and drops the orgs. That
+-- is only safe while there is one org, so refuse otherwise.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF to_regclass('orgs') IS NOT NULL AND (SELECT count(*) FROM orgs) > 1 THEN
+        RAISE EXCEPTION 'cannot roll back: % orgs exist and their data would be merged', (SELECT count(*) FROM orgs);
+    END IF;
+END $$;
+-- +goose StatementEnd
+
 DROP INDEX reminders_open_due_idx;
 CREATE INDEX reminders_open_due_idx ON reminders (due_on) WHERE done_at IS NULL;
 DROP INDEX sessions_org_id_idx, api_tokens_org_id_idx, activities_org_id_idx,

@@ -25,7 +25,8 @@ go run ./cmd/createuser -email jake@example.com -reset      # new password; sign
 ```
 
 `createuser` refuses an email that already has an account unless you pass
-`-join` or `-reset`.
+`-join` or `-reset`. Without `-role`, the first account in an org becomes its owner,
+later ones members, and `-join` leaves an existing role alone.
 
 ## Use it from Claude Code
 

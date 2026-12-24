@@ -11,7 +11,10 @@ BEGIN
        OR EXISTS (SELECT 1 FROM companies)
        OR EXISTS (SELECT 1 FROM contacts)
        OR EXISTS (SELECT 1 FROM leads)
-       OR EXISTS (SELECT 1 FROM api_tokens) THEN
+       OR EXISTS (SELECT 1 FROM api_tokens)
+       OR EXISTS (SELECT 1 FROM reminders)
+       OR EXISTS (SELECT 1 FROM activities)
+       OR EXISTS (SELECT 1 FROM sessions) THEN
         INSERT INTO orgs (name) VALUES ('Personal') RETURNING id INTO first_org;
         INSERT INTO memberships (user_id, org_id, role)
             SELECT id, first_org, 'owner' FROM users;

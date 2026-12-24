@@ -16,6 +16,16 @@ import (
 	"pipeline/internal/views"
 )
 
+// maxEmailLen is the longest valid email address.
+const maxEmailLen = 254
+
+// budgetKey is the failed-login budget's key for an email. The key is held in
+// memory for an hour, so an email too long to be real has none and is refused.
+func budgetKey(email string) (string, bool) {
+	key := strings.ToLower(strings.TrimSpace(email))
+	return key, len(key) <= maxEmailLen
+}
+
 func init() {
 	Register(func(app fiber.Router, d Deps) {
 		app.Get("/health", func(c *fiber.Ctx) error {
@@ -32,12 +42,17 @@ func init() {
 		})
 
 		limit := middleware.RateLimit(10, 5*time.Minute, d.Now)
-		// 10 failures an hour per account, 500 across all of them.
-		failures := middleware.NewBudget(10, 500, time.Hour, d.Now)
+		// 10 failures an hour per client and account, 100 per account from anywhere.
+		failures := middleware.NewBudget(10, 100, time.Hour, d.Now)
 		app.Post("/login", limit, func(c *fiber.Ctx) error {
 			email := c.FormValue("email")
-			key := strings.ToLower(strings.TrimSpace(email))
-			if !failures.Take(key) {
+			key, ok := budgetKey(email)
+			if !ok {
+				c.Status(fiber.StatusUnprocessableEntity)
+				return Render(c, views.Login("", "Wrong email or password."))
+			}
+			client := middleware.ClientKey(c)
+			if !failures.Take(client, key) {
 				return fiber.NewError(fiber.StatusTooManyRequests, "Too many failed logins. Try again in an hour.")
 			}
 			userID, err := d.Auth.Authenticate(c.UserContext(), email, c.FormValue("password"))
@@ -48,7 +63,7 @@ func init() {
 			if err != nil {
 				return err
 			}
-			failures.Refund(key)
+			failures.Refund(client, key)
 			// Replace, don't accumulate, this browser's session.
 			if err := d.Auth.DeleteSession(c.UserContext(), c.Cookies(middleware.CookieName)); err != nil {
 				return err

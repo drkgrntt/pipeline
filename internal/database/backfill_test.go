@@ -100,3 +100,40 @@ func TestMigrationMakesNoOrgForAnEmptyDatabase(t *testing.T) {
 		t.Errorf("%d orgs in a new database (%v)", n, err)
 	}
 }
+
+// A reminder with no parent is the one row the old trigger list missed: it still
+// gets the backfill, instead of a NULL org_id that stops the NOT NULL step.
+func TestMigrationBackfillsADatabaseWithOnlyAReminder(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewDB(t)
+	if err := database.MigrateTo(ctx, db, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO reminders (due_on, note) VALUES ('2026-01-01', 'lonely')`); err != nil {
+		t.Skipf("a parentless reminder is not allowed by the schema: %v", err)
+	}
+	if err := database.MigrateTo(ctx, db, 7); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var orgs, inOrg int
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM orgs), (SELECT count(*) FROM reminders WHERE org_id IN (SELECT id FROM orgs))`).Scan(&orgs, &inOrg); err != nil || orgs != 1 || inOrg != 1 {
+		t.Errorf("orgs=%d reminders in the org=%d (%v)", orgs, inOrg, err)
+	}
+}
+
+// Rolling back once a second org exists would merge two orgs' data, so it is
+// refused and nothing changes.
+func TestRollbackIsRefusedOnceASecondOrgExists(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewDB(t)
+	if _, err := db.Exec(`INSERT INTO orgs (name) VALUES ('One'), ('Two')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MigrateTo(ctx, db, 3); err == nil {
+		t.Fatal("rollback with two orgs was allowed")
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM orgs`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("orgs after the refused rollback: %d (%v)", n, err)
+	}
+}

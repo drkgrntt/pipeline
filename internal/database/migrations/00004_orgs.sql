@@ -27,6 +27,17 @@ ALTER TABLE api_tokens ADD COLUMN org_id uuid REFERENCES orgs (id);
 ALTER TABLE sessions ADD COLUMN org_id uuid REFERENCES orgs (id) ON DELETE CASCADE;
 
 -- +goose Down
+-- Going back merges every org's rows into one dataset and drops the orgs. That
+-- is only safe while there is one org, so refuse otherwise.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF to_regclass('orgs') IS NOT NULL AND (SELECT count(*) FROM orgs) > 1 THEN
+        RAISE EXCEPTION 'cannot roll back: % orgs exist and their data would be merged', (SELECT count(*) FROM orgs);
+    END IF;
+END $$;
+-- +goose StatementEnd
+
 ALTER TABLE sessions DROP COLUMN org_id;
 ALTER TABLE api_tokens DROP COLUMN org_id;
 ALTER TABLE activities DROP COLUMN org_id;

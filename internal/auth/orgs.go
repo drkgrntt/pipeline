@@ -49,7 +49,36 @@ func (s *Service) AddMember(ctx context.Context, userID, orgID uuid.UUID, role s
 	if role != RoleOwner && role != RoleMember {
 		return apperr.Invalid("A role is owner or member.")
 	}
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("add member: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	if role == RoleMember {
+		// An org keeps at least one owner: without one nobody can manage its API
+		// tokens. Lock the owners so two demotions cannot both pass.
+		rows, err := tx.QueryContext(ctx, `SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner' FOR UPDATE`, orgID)
+		if err != nil {
+			return fmt.Errorf("add member: %w", err)
+		}
+		var owners []uuid.UUID
+		for rows.Next() {
+			var id uuid.UUID
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			owners = append(owners, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(owners) == 1 && owners[0] == userID {
+			return apperr.Invalid("An org needs at least one owner. Make someone else an owner first.")
+		}
+	}
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO memberships (user_id, org_id, role) VALUES ($1, $2, $3)
 		ON CONFLICT (user_id, org_id) DO UPDATE SET role = EXCLUDED.role`, userID, orgID, role)
 	var pg *pgconn.PgError
@@ -59,7 +88,14 @@ func (s *Service) AddMember(ctx context.Context, userID, orgID uuid.UUID, role s
 	if err != nil {
 		return fmt.Errorf("add member: %w", err)
 	}
-	return nil
+	return tx.Commit()
+}
+
+// HasOwner reports whether an org has an owner.
+func (s *Service) HasOwner(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE org_id = $1 AND role = 'owner')`, orgID).Scan(&ok)
+	return ok, err
 }
 
 // UserByEmail finds an account's id.
