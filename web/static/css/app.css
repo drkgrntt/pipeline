@@ -260,3 +260,8 @@ summary { cursor: pointer; padding: var(--space-2) 0; color: var(--accent); }
   .muted a, .details a, .item-body > a, .item > a { padding: 0.625rem 0; }
   .muted a { padding-inline: 0.25rem; }
 }
+
+/* Org switcher in the top bar. */
+.org-menu { display: inline-flex; margin: 0; }
+.org-menu select { max-width: 12rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

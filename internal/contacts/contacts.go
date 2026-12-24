@@ -10,6 +10,7 @@ import (
 
 	"pipeline/internal/apperr"
 	"pipeline/internal/field"
+	"pipeline/internal/orgctx"
 )
 
 type Contact struct {
@@ -46,7 +47,8 @@ func (in Input) clean() (Input, error) {
 
 const selectAll = `
 	SELECT c.id, c.company_id, COALESCE(co.name, ''), c.name, c.email, c.phone, c.archived_at IS NOT NULL
-	FROM contacts c LEFT JOIN companies co ON co.id = c.company_id`
+	FROM contacts c LEFT JOIN companies co ON co.id = c.company_id AND co.org_id = c.org_id
+	WHERE c.org_id = $1`
 
 func scan(r field.Scanner, c *Contact) error {
 	return r.Scan(&c.ID, &c.CompanyID, &c.Company, &c.Name, &c.Email, &c.Phone, &c.Archived)
@@ -57,10 +59,14 @@ func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, err
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	var id uuid.UUID
 	err = db.QueryRowContext(ctx,
-		`INSERT INTO contacts (company_id, name, email, phone) VALUES ($1, $2, $3, $4) RETURNING id`,
-		in.CompanyID, in.Name, in.Email, in.Phone).Scan(&id)
+		`INSERT INTO contacts (org_id, company_id, name, email, phone) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		org, in.CompanyID, in.Name, in.Email, in.Phone).Scan(&id)
 	return id, field.SaveError(err)
 }
 
@@ -69,13 +75,21 @@ func Update(ctx context.Context, db *sql.DB, id uuid.UUID, in Input) error {
 	if err != nil {
 		return err
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
 	return field.OneRow(db.ExecContext(ctx, `
 		UPDATE contacts SET company_id = $2, name = $3, email = $4, phone = $5, updated_at = now()
-		WHERE id = $1`, id, in.CompanyID, in.Name, in.Email, in.Phone))
+		WHERE id = $1 AND org_id = $6`, id, in.CompanyID, in.Name, in.Email, in.Phone, org))
 }
 
 func Get(ctx context.Context, db *sql.DB, id uuid.UUID) (Contact, error) {
-	return field.One(db.QueryRowContext(ctx, selectAll+` WHERE c.id = $1`, id), scan)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return Contact{}, err
+	}
+	return field.One(db.QueryRowContext(ctx, selectAll+` AND c.id = $2`, org, id), scan)
 }
 
 type Filter struct {
@@ -86,17 +100,26 @@ type Filter struct {
 
 // List returns matching contacts. more means the list was cut.
 func List(ctx context.Context, db *sql.DB, f Filter) (list []Contact, more bool, err error) {
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, false, err
+	}
 	list, err = field.Collect(ctx, db, scan, selectAll+`
-		WHERE (c.name ILIKE $1 OR c.email ILIKE $1) AND ($2::uuid IS NULL OR c.company_id = $2)
-		  AND (c.archived_at IS NOT NULL) = $3
-		ORDER BY lower(c.name), c.id LIMIT $4`, field.Like(f.Query), f.CompanyID, f.Archived, field.ListLimit+1)
+		  AND (c.name ILIKE $2 OR c.email ILIKE $2) AND ($3::uuid IS NULL OR c.company_id = $3)
+		  AND (c.archived_at IS NOT NULL) = $4
+		ORDER BY lower(c.name), c.id LIMIT $5`, org, field.Like(f.Query), f.CompanyID, f.Archived, field.ListLimit+1)
 	list, more = field.Cap(list)
 	return list, more, err
 }
 
 // Options is every active contact, for pickers.
 func Options(ctx context.Context, db *sql.DB) ([]field.Option, error) {
-	return field.Options(ctx, db, `SELECT id, name FROM contacts WHERE archived_at IS NULL ORDER BY lower(name), id`)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return field.Options(ctx, db,
+		`SELECT id, name FROM contacts WHERE org_id = $1 AND archived_at IS NULL ORDER BY lower(name), id`, org)
 }
 
 // Archive hides a contact from lists and pickers, or brings it back.

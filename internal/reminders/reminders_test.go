@@ -1,7 +1,6 @@
 package reminders_test
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -30,8 +29,8 @@ func must[T any](v T, err error) T {
 // A company's page shows what belongs to its contacts and leads, and nothing
 // belonging to anyone else.
 func TestRemindersAndNotesFollowTheRecord(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
 	ann := must(contacts.Create(ctx, db, contacts.Input{Name: "Ann", CompanyID: links.ID(co)}))
 	lead := must(leads.Create(ctx, db, leads.Input{ContactID: links.ID(ann), Title: "Site"}))
@@ -85,8 +84,8 @@ func TestRemindersAndNotesFollowTheRecord(t *testing.T) {
 }
 
 func TestDoneAndReopen(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	id := must(reminders.Create(ctx, db, reminders.Input{DueOn: dates.New(2026, 3, 1), Note: "call"}))
 	count := func(done bool) int {
 		list, _, err := reminders.List(ctx, db, links.Ref{}, done)
@@ -119,8 +118,8 @@ func TestDoneAndReopen(t *testing.T) {
 }
 
 func TestContactEmail(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	for _, bad := range []string{"nope", "Ann <a@b.co>"} {
 		_, err := contacts.Create(ctx, db, contacts.Input{Name: "Ann", Email: bad})
 		if _, ok := apperr.Message(err); !ok {

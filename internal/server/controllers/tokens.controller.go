@@ -4,11 +4,16 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"pipeline/internal/apitokens"
+	"pipeline/internal/server/middleware"
 	"pipeline/internal/views"
 )
 
 func init() {
 	Register(func(app fiber.Router, d Deps) {
+		// API tokens decide who can reach the org's data, so only an owner
+		// manages them.
+		app.Use("/tokens", middleware.RequireOwner(d))
+
 		// page renders the list; data carries the form or a just-made token.
 		page := func(c *fiber.Ctx, data views.TokensData) (err error) {
 			if data.Tokens, err = apitokens.List(c.UserContext(), d.DB); err != nil {

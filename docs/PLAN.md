@@ -1,6 +1,6 @@
 # Plan
 
-`pipeline` is a small, single-user CRM for my own freelance and agency work.
+`pipeline` is a small multi-tenant CRM for my own freelance and agency work.
 
 ## Goal and done
 
@@ -12,7 +12,7 @@ Done means: the app is deployed behind auth, the core screens work on a phone, a
 
 In: contacts and companies, leads with pipeline stages, follow-up reminders, notes and activity log, simple search, MCP (added 2026-12-20), installable on a phone as a PWA (added 2026-12-20; needs a connection).
 
-Out for now: emailed reminders, data import, editable stages, email sync, invoicing (ledger does that), multiple users. Ask before adding any of these.
+Out for now: emailed reminders, data import, editable stages, email sync, invoicing (ledger does that), signup, billing, per-org settings screens. Ask before adding any of these.
 
 ## Behavior
 
@@ -56,7 +56,8 @@ Same as ledger.
 
 ```
 cmd/api          server
-cmd/createuser   make or reset the one account (no web signup)
+cmd/createorg    make an org and print its id
+cmd/createuser   make an account in an org, add one to another org, or reset a password (no web signup)
 internal/database      connection, migrations
 internal/auth          sessions, passwords
 internal/apitokens     bearer tokens for MCP

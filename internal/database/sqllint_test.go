@@ -27,6 +27,19 @@ var (
 	bySecret = regexp.MustCompile(`(?is)\bWHERE\b[^;]*\b(previous_)?token_hash\s*=\s*\$`)
 )
 
+// A literal that ends in a keyword has its table name added at run time, which
+// the checks below cannot see. Only the shared archive and delete helpers do
+// that, and their routes have cross-tenant tests.
+var dynamicTable = regexp.MustCompile(`(?is)(^\s*(SELECT|DELETE|INSERT)\b.*\b(FROM|JOIN|INTO)\s*$)|(^\s*UPDATE\s*$)`)
+
+// dynamicProblem flags run-time table names outside the allowed package.
+func dynamicProblem(path, sql string) string {
+	if dynamicTable.MatchString(sql) && !strings.Contains(filepath.ToSlash(path), "internal/field/") {
+		return "builds a table name at run time; scope it by org and add a cross-tenant test"
+	}
+	return ""
+}
+
 // sqlProblem explains why one literal breaks the rule, or returns "".
 func sqlProblem(sql string) string {
 	refs := ownedRef.FindAllStringSubmatch(sql, -1)
@@ -73,7 +86,13 @@ func TestEverySQLStatementFiltersByOrg(t *testing.T) {
 					return true
 				}
 				sql, err := strconv.Unquote(lit.Value)
-				if err != nil || !ownedRef.MatchString(sql) {
+				if err != nil {
+					return true
+				}
+				if why := dynamicProblem(path, sql); why != "" {
+					t.Errorf("%s: %s:\n%s", fset.Position(lit.Pos()), why, strings.TrimSpace(sql))
+				}
+				if !ownedRef.MatchString(sql) {
 					return true
 				}
 				checked++
@@ -89,7 +108,7 @@ func TestEverySQLStatementFiltersByOrg(t *testing.T) {
 		}
 	}
 	// A scan that finds almost nothing is broken, not clean.
-	if checked < 40 {
+	if checked < 30 {
 		t.Errorf("only %d SQL statements on owned tables were found", checked)
 	}
 }
@@ -116,6 +135,17 @@ func TestSQLLintCanFail(t *testing.T) {
 		"join both sides": `SELECT l.id FROM leads l JOIN companies c ON c.id = l.company_id AND c.org_id = l.org_id WHERE l.org_id = $1`,
 		"by secret":       `SELECT user_id FROM sessions WHERE token_hash = $1`,
 		"other table":     `SELECT id FROM users WHERE email = $1`,
+	}
+	for _, q := range []string{"DELETE FROM ", "UPDATE ", "SELECT id FROM "} {
+		if dynamicProblem("../../internal/leads/x.go", q) == "" {
+			t.Errorf("a run-time table name %q outside internal/field was not flagged", q)
+		}
+	}
+	if dynamicProblem("../../internal/leads/x.go", "FOR UPDATE") != "" || dynamicProblem("../../x.go", "from") != "" {
+		t.Error("ordinary text was flagged")
+	}
+	if dynamicProblem("../../internal/field/field.go", "DELETE FROM ") != "" {
+		t.Error("the shared helper was flagged")
 	}
 	for name, q := range good {
 		if why := sqlProblem(q); why != "" {

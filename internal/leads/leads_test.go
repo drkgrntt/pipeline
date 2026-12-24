@@ -1,7 +1,6 @@
 package leads_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -24,8 +23,8 @@ func must[T any](v T, err error) T {
 }
 
 func TestStageChangesAreLogged(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
 	id := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Site"}))
 	log := func() (bodies []string) {
@@ -73,8 +72,8 @@ func TestStageChangesAreLogged(t *testing.T) {
 }
 
 func TestLeadRules(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
 	person := must(contacts.Create(ctx, db, contacts.Input{Name: "Ann", CompanyID: links.ID(co)}))
 	negative := int64(-1)
@@ -102,8 +101,8 @@ func TestLeadRules(t *testing.T) {
 }
 
 func TestListAndTotals(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
 	other := must(companies.Create(ctx, db, companies.Input{Name: "Zed"}))
 	value := int64(150000)
@@ -141,8 +140,8 @@ func TestListAndTotals(t *testing.T) {
 }
 
 func TestArchivedLeadsLeaveListsAndTotalsButKeepTheirPage(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
 	keep := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Keep"}))
 	old := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Old"}))
@@ -174,8 +173,8 @@ func TestArchivedLeadsLeaveListsAndTotalsButKeepTheirPage(t *testing.T) {
 }
 
 func TestArchiveOrDeleteUnknownLead(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	if err := leads.Archive(ctx, db, uuid.New(), true); !errors.Is(err, apperr.ErrNotFound) {
 		t.Errorf("archive: %v", err)
 	}
@@ -185,8 +184,8 @@ func TestArchiveOrDeleteUnknownLead(t *testing.T) {
 }
 
 func TestDeleteALeadOnlyWhenNothingIsAttached(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
 	empty := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Empty"}))
 	moved := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Moved"}))

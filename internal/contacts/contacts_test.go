@@ -1,7 +1,6 @@
 package contacts_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -23,8 +22,8 @@ func must[T any](v T, err error) T {
 }
 
 func TestArchivedContactsLeaveListsAndPickersButKeepTheirPage(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	keep := must(contacts.Create(ctx, db, contacts.Input{Name: "Keep"}))
 	old := must(contacts.Create(ctx, db, contacts.Input{Name: "Old"}))
 
@@ -55,7 +54,7 @@ func TestArchivedContactsLeaveListsAndPickersButKeepTheirPage(t *testing.T) {
 
 func TestArchiveOrDeleteUnknownContact(t *testing.T) {
 	db := testutil.NewDB(t)
-	ctx := context.Background()
+	ctx := testutil.OrgContext(t, db)
 	if err := contacts.Archive(ctx, db, uuid.New(), true); !errors.Is(err, apperr.ErrNotFound) {
 		t.Errorf("archive: %v", err)
 	}
@@ -65,8 +64,8 @@ func TestArchiveOrDeleteUnknownContact(t *testing.T) {
 }
 
 func TestDeleteAnEmptyContact(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	id := must(contacts.Create(ctx, db, contacts.Input{Name: "Empty"}))
 	if err := contacts.Delete(ctx, db, id); err != nil {
 		t.Fatal(err)
@@ -77,8 +76,8 @@ func TestDeleteAnEmptyContact(t *testing.T) {
 }
 
 func TestDeleteRefusesAContactWithSomethingAttached(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	withLead := must(contacts.Create(ctx, db, contacts.Input{Name: "Has lead"}))
 	withNote := must(contacts.Create(ctx, db, contacts.Input{Name: "Has note"}))
 	must(leads.Create(ctx, db, leads.Input{ContactID: links.ID(withLead), Title: "Site"}))

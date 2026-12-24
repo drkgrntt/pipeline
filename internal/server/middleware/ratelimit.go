@@ -67,23 +67,37 @@ func (l *windowLimiter) refund(key string) {
 	}
 }
 
-// Budget caps failures from all clients together, for guessing spread across
-// many addresses.
+// Budget caps failed attempts per key (one account's email), for guessing spread
+// across many addresses, and across all keys together as a backstop. With many
+// accounts a single shared cap would let one attacker lock everyone out, so the
+// cap that bites is per account.
 type Budget struct {
-	l   windowLimiter
-	now func() time.Time
+	perKey, all windowLimiter
+	now         func() time.Time
 }
 
-func NewBudget(max int, window time.Duration, now func() time.Time) *Budget {
-	return &Budget{l: windowLimiter{max: max, window: window, hits: map[string]*hitWindow{}}, now: now}
+func NewBudget(perKey, backstop int, window time.Duration, now func() time.Time) *Budget {
+	return &Budget{
+		perKey: windowLimiter{max: perKey, window: window, hits: map[string]*hitWindow{}},
+		all:    windowLimiter{max: backstop, window: window, hits: map[string]*hitWindow{}},
+		now:    now,
+	}
 }
 
 // Take counts an attempt before it is made, so a burst can't slip past the cap.
-// It reports false when none are left.
-func (b *Budget) Take() bool { return b.l.allow("", b.now()) }
+// It reports false when the key or the backstop has none left.
+func (b *Budget) Take(key string) bool {
+	now := b.now()
+	okKey := b.perKey.allow(key, now)
+	okAll := b.all.allow("", now)
+	return okKey && okAll
+}
 
 // Refund returns an attempt that turned out to be good.
-func (b *Budget) Refund() { b.l.refund("") }
+func (b *Budget) Refund(key string) {
+	b.perKey.refund(key)
+	b.all.refund("")
+}
 
 // clientKey trusts X-Real-IP because nginx sets it and the server only listens
 // on loopback. The socket address alone would always be the proxy's.

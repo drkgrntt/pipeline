@@ -1,6 +1,9 @@
 package views
 
-import "pipeline/web"
+import (
+	"pipeline/internal/orgctx"
+	"pipeline/web"
+)
 
 type navItem struct{ Path, Label string }
 
@@ -42,7 +45,9 @@ templ document(title string) {
 
 templ navLinks(active string) {
 	for _, item := range navItems {
-		if item.Path == active {
+		if item.Path == "/tokens" && !orgctx.IsOwner(ctx) {
+			// Only an owner manages tokens, so a member isn't shown the link.
+		} else if item.Path == active {
 			<a href={ templ.SafeURL(item.Path) } aria-current="page">{ item.Label }</a>
 		} else {
 			<a href={ templ.SafeURL(item.Path) }>{ item.Label }</a>
@@ -56,6 +61,21 @@ templ logout() {
 	</form>
 }
 
+// orgMenu switches the working org. It shows only for someone in more than one.
+templ orgMenu() {
+	if choices := orgctx.Choices(ctx); len(choices) > 1 {
+		<form method="post" action="/org" class="org-menu">
+			<label class="visually-hidden" for="org_id">Org</label>
+			<select name="org_id" id="org_id" data-autosubmit>
+				for _, ch := range choices {
+					<option value={ ch.ID.String() } selected?={ ch.Current }>{ ch.Name }</option>
+				}
+			</select>
+			<noscript><button type="submit" class="button-quiet">Switch</button></noscript>
+		</form>
+	}
+}
+
 // Layout wraps a signed-in page. active is the nav path to highlight. Phones get
 // the menu and wider screens the nav bar; CSS hides the other.
 templ Layout(title, active string) {
@@ -63,12 +83,14 @@ templ Layout(title, active string) {
 		<header class="topbar">
 			<a class="brand" href="/">pipeline</a>
 			<div class="wide-only">
+				@orgMenu()
 				@logout()
 			</div>
 			<details class="menu">
 				<summary aria-label="Menu"><span class="menu-icon"></span></summary>
 				<nav class="menu-panel" aria-label="Main">
 					@navLinks(active)
+					@orgMenu()
 					@logout()
 				</nav>
 			</details>

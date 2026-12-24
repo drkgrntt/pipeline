@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"pipeline/internal/field"
+	"pipeline/internal/orgctx"
 )
 
 type Company struct {
@@ -36,9 +37,13 @@ func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, err
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	var id uuid.UUID
 	err = db.QueryRowContext(ctx,
-		`INSERT INTO companies (name, website) VALUES ($1, $2) RETURNING id`, in.Name, in.Website).Scan(&id)
+		`INSERT INTO companies (org_id, name, website) VALUES ($1, $2, $3) RETURNING id`, org, in.Name, in.Website).Scan(&id)
 	return id, err
 }
 
@@ -47,12 +52,22 @@ func Update(ctx context.Context, db *sql.DB, id uuid.UUID, in Input) error {
 	if err != nil {
 		return err
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
 	return field.OneRow(db.ExecContext(ctx,
-		`UPDATE companies SET name = $2, website = $3, updated_at = now() WHERE id = $1`, id, in.Name, in.Website))
+		`UPDATE companies SET name = $2, website = $3, updated_at = now() WHERE id = $1 AND org_id = $4`,
+		id, in.Name, in.Website, org))
 }
 
 func Get(ctx context.Context, db *sql.DB, id uuid.UUID) (Company, error) {
-	return field.One(db.QueryRowContext(ctx, `SELECT id, name, website, archived_at IS NOT NULL FROM companies WHERE id = $1`, id), scan)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return Company{}, err
+	}
+	return field.One(db.QueryRowContext(ctx,
+		`SELECT id, name, website, archived_at IS NOT NULL FROM companies WHERE id = $1 AND org_id = $2`, id, org), scan)
 }
 
 // List returns active companies whose name contains q. more means the list
@@ -67,17 +82,26 @@ func ListArchived(ctx context.Context, db *sql.DB, q string) (list []Company, mo
 }
 
 func listBy(ctx context.Context, db *sql.DB, q string, archived bool) (list []Company, more bool, err error) {
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, false, err
+	}
 	list, err = field.Collect(ctx, db, scan, `
 		SELECT id, name, website, archived_at IS NOT NULL FROM companies
-		WHERE name ILIKE $1 AND (archived_at IS NOT NULL) = $2
-		ORDER BY lower(name), id LIMIT $3`, field.Like(q), archived, field.ListLimit+1)
+		WHERE org_id = $4 AND name ILIKE $1 AND (archived_at IS NOT NULL) = $2
+		ORDER BY lower(name), id LIMIT $3`, field.Like(q), archived, field.ListLimit+1, org)
 	list, more = field.Cap(list)
 	return list, more, err
 }
 
 // Options is every active company, for pickers.
 func Options(ctx context.Context, db *sql.DB) ([]field.Option, error) {
-	return field.Options(ctx, db, `SELECT id, name FROM companies WHERE archived_at IS NULL ORDER BY lower(name), id`)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return field.Options(ctx, db,
+		`SELECT id, name FROM companies WHERE org_id = $1 AND archived_at IS NULL ORDER BY lower(name), id`, org)
 }
 
 // Archive hides a company from lists and pickers, or brings it back.

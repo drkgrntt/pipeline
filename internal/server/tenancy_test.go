@@ -8,7 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"pipeline/internal/apitokens"
+	"pipeline/internal/orgctx"
 	"pipeline/internal/server/deps"
 )
 
@@ -51,9 +54,8 @@ func newTwoOrgs(t *testing.T) twoOrgs {
 	app, d := newApp(t)
 	x := twoOrgs{t: t, d: d, a: seed(t, d, "Alpha"), b: seed(t, d, "Bravo")}
 
-	form := addUser(t, d) // a@b.co, a member of org A only
-	// UpsertUser is the single-account command and would overwrite a@b.co, so
-	// the second user is inserted directly. Bob never signs in.
+	form := addLogin(t, d) // a@b.co, made a member of org A only below
+	// Bob never signs in, so he is inserted directly.
 	if _, err := d.DB.Exec(`INSERT INTO users (email, password_hash) VALUES ('bob@b.co', 'unused')`); err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +76,8 @@ func newTwoOrgs(t *testing.T) twoOrgs {
 // tokenFor makes an API token that belongs to one org.
 func (x twoOrgs) tokenFor(org, name string, canWrite bool) string {
 	x.t.Helper()
-	secret, err := apitokens.Create(context.Background(), x.d.DB, name, canWrite)
+	secret, err := apitokens.Create(orgctx.With(context.Background(), uuid.MustParse(org)), x.d.DB, name, canWrite)
 	if err != nil {
-		x.t.Fatal(err)
-	}
-	if _, err := x.d.DB.Exec(`UPDATE api_tokens SET org_id = $1 WHERE name = $2`, org, name); err != nil {
 		x.t.Fatal(err)
 	}
 	return secret
@@ -214,8 +213,13 @@ func TestOneOrgCannotSeeAnothersRecordsInListsOrSearch(t *testing.T) {
 		"/search?q=Bravo", "/search?q=bravo+note", "/companies?q=Bravo", "/contacts?q=Bravo",
 		"/contacts/new", "/leads/new", "/tokens",
 	} {
-		if body := x.web.get(path); strings.Contains(body, "Bravo") {
-			t.Errorf("GET %s shows org B's data", path)
+		body := x.web.get(path)
+		// A search page echoes the words typed into it, so look for B's
+		// records by their full names, not for the word "Bravo".
+		for _, leak := range []string{"Bravo Co", "Bravo Contact", "Bravo Deal", "Bravo note", "Bravo reminder"} {
+			if strings.Contains(body, leak) {
+				t.Errorf("GET %s shows org B's data (%s)", path, leak)
+			}
 		}
 	}
 }
@@ -319,10 +323,25 @@ func TestAnAPITokenIsLimitedToItsOrg(t *testing.T) {
 	notFound("update_lead", map[string]any{"id": x.b.lead, "title": "Hijacked"})
 	notFound("update_note", map[string]any{"id": x.b.note, "body": "Hijacked"})
 	notFound("update_reminder", map[string]any{"id": x.b.reminder, "note": "Hijacked", "done": true})
-	notFound("create_contact", map[string]any{"name": "Mine", "company_id": x.b.company})
-	notFound("create_lead", map[string]any{"title": "Mine", "company_id": x.b.company})
-	notFound("add_note", map[string]any{"lead_id": x.b.lead, "body": "Mine"})
-	notFound("add_reminder", map[string]any{"lead_id": x.b.lead, "due_on": "2030-01-01", "note": "Mine"})
+	// Attaching a new record to another org's record is refused the same way as
+	// attaching it to an id that does not exist.
+	same := func(name string, args func(id string) map[string]any, theirs string) {
+		t.Helper()
+		_, got := call(t, s, name, args(theirs))
+		_, want := call(t, s, name, args("00000000-0000-0000-0000-000000000001"))
+		if got == "" || got != want {
+			t.Errorf("%s: org B's id says %q, an unknown id says %q", name, got, want)
+		}
+		if strings.Contains(got, "Bravo") {
+			t.Errorf("%s: the error shows org B's data", name)
+		}
+	}
+	same("create_contact", func(id string) map[string]any { return map[string]any{"name": "Mine", "company_id": id} }, x.b.company)
+	same("create_lead", func(id string) map[string]any { return map[string]any{"title": "Mine", "company_id": id} }, x.b.company)
+	same("add_note", func(id string) map[string]any { return map[string]any{"lead_id": id, "body": "Mine"} }, x.b.lead)
+	same("add_reminder", func(id string) map[string]any {
+		return map[string]any{"lead_id": id, "due_on": "2030-01-01", "note": "Mine"}
+	}, x.b.lead)
 
 	// Reads, with and without a filter, show org A and never org B. The
 	// positive check keeps "everything came back empty" from passing.

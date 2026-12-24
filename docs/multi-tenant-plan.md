@@ -1,10 +1,33 @@
-# Multi-tenant plan (stage 1: scope, nothing built)
+# Multi-tenant plan
 
 Written 2026-12-22 on branch `multi-tenant`. Read-only survey; no code or
 schema was changed. Counts come from the tree. Items marked UNVERIFIED need a
 check before building. This app is much smaller than the ledger, so its plan is
 shorter; the shared design choices live in the ledger's
 `docs/multi-tenant-plan.md` and the two apps should make the same ones.
+
+## Decisions and build status (updated 2026-12-24)
+
+Decided by the owner: build multi-tenant; one `role` column (`owner`, `member`)
+from day one; many orgs per user with a switcher in the top bar; separate logins
+in pipeline and ledger; the tenancy rules below stay as written.
+
+Built on this branch (not merged, not deployed):
+
+- Migrations `00004` (tables, nullable `org_id`), `00005` (backfill into one
+  "Personal" org with every existing user as owner), `00006` (`NOT NULL`,
+  indexes), `00007` (composite foreign keys, so a row cannot point at another
+  org's record). The plan said one migration; the skill for schema changes asks
+  for the backfill to be its own step, and composite keys were pulled forward
+  from "a second step" because the tests for them were cheap to write.
+- `internal/orgctx` (fails closed), every domain query takes the org from it,
+  sessions carry the current org, API tokens belong to one org.
+- `createorg`, and `createuser` that only creates (`-join` and `-reset` are
+  separate). A password reset signs that account out and leaves the org's API
+  tokens; before, it revoked every token.
+- Failed logins: 10 an hour per account and 500 across all (was 50 across all).
+- Not built: a screen to manage members (use `createuser -join`), row-level
+  security, per-org settings.
 
 ## What is single-tenant today
 
