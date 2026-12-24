@@ -56,7 +56,7 @@ func connect(t *testing.T, endpoint, token string) (*sdk.ClientSession, error) {
 
 func newToken(t *testing.T, d deps.Deps, canWrite bool) string {
 	t.Helper()
-	secret, err := apitokens.Create(context.Background(), d.DB, "test", canWrite)
+	secret, err := apitokens.Create(testOrg(t, d), d.DB, "test", canWrite)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ var writeTools = []string{"create_company", "update_company", "create_contact", 
 
 func TestMCPReadOnlyToken(t *testing.T) {
 	app, d := newApp(t)
-	company, err := companies.Create(context.Background(), d.DB, companies.Input{Name: "Acme"})
+	company, err := companies.Create(testOrg(t, d), d.DB, companies.Input{Name: "Acme"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +15,10 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
+	"pipeline/internal/auth"
+	"pipeline/internal/orgctx"
 	"pipeline/internal/server"
 	"pipeline/internal/server/deps"
 	"pipeline/internal/server/middleware"
@@ -78,12 +83,50 @@ func cookieFrom(res *http.Response) *http.Cookie {
 	return nil
 }
 
-func addUser(t *testing.T, d deps.Deps) url.Values {
+// addLogin makes the account a@b.co with no org.
+func addLogin(t *testing.T, d deps.Deps) url.Values {
 	t.Helper()
-	if err := d.Auth.UpsertUser(context.Background(), "a@b.co", "password123"); err != nil {
+	if _, err := d.Auth.CreateUser(context.Background(), "a@b.co", "password123"); err != nil {
 		t.Fatal(err)
 	}
 	return url.Values{"email": {"a@b.co"}, "password": {"password123"}}
+}
+
+// addUser makes a@b.co the owner of a new org, and returns the login form. The
+// org is the one testOrg returns.
+func addUser(t *testing.T, d deps.Deps) url.Values {
+	t.Helper()
+	ctx := context.Background()
+	form := addLogin(t, d)
+	org := ensureOrg(t, d)
+	user, err := d.Auth.UserByEmail(ctx, "a@b.co")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Auth.AddMember(ctx, user, org, auth.RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	return form
+}
+
+// ensureOrg returns the test org, making it the first time.
+func ensureOrg(t *testing.T, d deps.Deps) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	err := d.DB.QueryRow(`SELECT id FROM orgs WHERE name = 'Test Org'`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		id, err = d.Auth.CreateOrg(context.Background(), "Test Org")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// testOrg is the test org as a context, for calling services directly.
+func testOrg(t *testing.T, d deps.Deps) context.Context {
+	t.Helper()
+	return orgctx.With(context.Background(), ensureOrg(t, d))
 }
 
 var param = regexp.MustCompile(`:[^/.\-]+\??|\*|\+`)

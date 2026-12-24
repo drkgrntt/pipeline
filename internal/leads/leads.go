@@ -12,6 +12,7 @@ import (
 
 	"pipeline/internal/apperr"
 	"pipeline/internal/field"
+	"pipeline/internal/orgctx"
 )
 
 // Stages in pipeline order. The schema has the same list.
@@ -62,8 +63,9 @@ const selectAll = `
 	SELECT l.id, l.company_id, l.contact_id, COALESCE(co.name, ''), COALESCE(c.name, ''),
 	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL
 	FROM leads l
-	LEFT JOIN companies co ON co.id = l.company_id
-	LEFT JOIN contacts c ON c.id = l.contact_id`
+	LEFT JOIN companies co ON co.id = l.company_id AND co.org_id = l.org_id
+	LEFT JOIN contacts c ON c.id = l.contact_id AND c.org_id = l.org_id
+	WHERE l.org_id = $1`
 
 func scan(r field.Scanner, l *Lead) error {
 	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived)
@@ -77,13 +79,17 @@ func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
 	if in.Stage == "" {
 		in.Stage = Stages[0]
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	var id uuid.UUID
 	// A lead with only a contact takes the contact's company, so it shows there too.
 	err = db.QueryRowContext(ctx, `
-		INSERT INTO leads (company_id, contact_id, title, stage, value_cents)
-		VALUES (COALESCE($1, (SELECT company_id FROM contacts WHERE id = $2)), $2, $3, $4, $5)
+		INSERT INTO leads (org_id, company_id, contact_id, title, stage, value_cents)
+		VALUES ($1, COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3 AND org_id = $1)), $3, $4, $5, $6)
 		RETURNING id`,
-		in.CompanyID, in.ContactID, in.Title, in.Stage, in.ValueCents).Scan(&id)
+		org, in.CompanyID, in.ContactID, in.Title, in.Stage, in.ValueCents).Scan(&id)
 	return id, field.SaveError(err)
 }
 
@@ -93,14 +99,18 @@ func Update(ctx context.Context, db *sql.DB, id uuid.UUID, in Input) error {
 	if err != nil {
 		return err
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
 	return inTx(ctx, db, func(tx *sql.Tx) error {
-		if err := changeStage(ctx, tx, id, in.Stage); err != nil {
+		if err := changeStage(ctx, tx, org, id, in.Stage); err != nil {
 			return err
 		}
 		return field.OneRow(tx.ExecContext(ctx, `
-			UPDATE leads SET company_id = COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3)),
+			UPDATE leads SET company_id = COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3 AND org_id = $6)),
 			       contact_id = $3, title = $4, value_cents = $5, updated_at = now()
-			WHERE id = $1`, id, in.CompanyID, in.ContactID, in.Title, in.ValueCents))
+			WHERE id = $1 AND org_id = $6`, id, in.CompanyID, in.ContactID, in.Title, in.ValueCents, org))
 	})
 }
 
@@ -109,14 +119,18 @@ func SetStage(ctx context.Context, db *sql.DB, id uuid.UUID, stage string) error
 	if !slices.Contains(Stages, stage) {
 		return errStage
 	}
-	return inTx(ctx, db, func(tx *sql.Tx) error { return changeStage(ctx, tx, id, stage) })
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
+	return inTx(ctx, db, func(tx *sql.Tx) error { return changeStage(ctx, tx, org, id, stage) })
 }
 
 // changeStage writes the stage and its log entry together. The row lock keeps
 // two changes at once from logging the same starting stage.
-func changeStage(ctx context.Context, tx *sql.Tx, id uuid.UUID, stage string) error {
+func changeStage(ctx context.Context, tx *sql.Tx, org, id uuid.UUID, stage string) error {
 	var old string
-	err := tx.QueryRowContext(ctx, `SELECT stage FROM leads WHERE id = $1 FOR UPDATE`, id).Scan(&old)
+	err := tx.QueryRowContext(ctx, `SELECT stage FROM leads WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, org).Scan(&old)
 	if errors.Is(err, sql.ErrNoRows) {
 		return apperr.ErrNotFound
 	}
@@ -124,12 +138,12 @@ func changeStage(ctx context.Context, tx *sql.Tx, id uuid.UUID, stage string) er
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE leads SET stage = $2, updated_at = now() WHERE id = $1`, id, stage); err != nil {
+		`UPDATE leads SET stage = $2, updated_at = now() WHERE id = $1 AND org_id = $3`, id, stage, org); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO activities (lead_id, kind, body) VALUES ($1, 'stage_change', $2)`,
-		id, fmt.Sprintf("Stage changed from %s to %s", old, stage))
+		`INSERT INTO activities (org_id, lead_id, kind, body) VALUES ($1, $2, 'stage_change', $3)`,
+		org, id, fmt.Sprintf("Stage changed from %s to %s", old, stage))
 	return err
 }
 
@@ -146,7 +160,11 @@ func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 }
 
 func Get(ctx context.Context, db *sql.DB, id uuid.UUID) (Lead, error) {
-	return field.One(db.QueryRowContext(ctx, selectAll+` WHERE l.id = $1`, id), scan)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return Lead{}, err
+	}
+	return field.One(db.QueryRowContext(ctx, selectAll+` AND l.id = $2`, org, id), scan)
 }
 
 type Filter struct {
@@ -162,14 +180,18 @@ func List(ctx context.Context, db *sql.DB, f Filter) (list []Lead, more bool, er
 	if f.Stage != "" && !slices.Contains(Stages, f.Stage) {
 		return nil, false, errStage
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, false, err
+	}
 	list, err = field.Collect(ctx, db, scan, selectAll+`
-		WHERE (l.title ILIKE $1 OR co.name ILIKE $1 OR c.name ILIKE $1)
-		  AND ($2 = '' OR l.stage = $2)
-		  AND ($3::uuid IS NULL OR l.company_id = $3)
-		  AND ($4::uuid IS NULL OR l.contact_id = $4)
-		  AND (l.archived_at IS NOT NULL) = $5
-		ORDER BY l.updated_at DESC, l.id LIMIT $6`,
-		field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, f.Archived, field.ListLimit+1)
+		  AND (l.title ILIKE $2 OR co.name ILIKE $2 OR c.name ILIKE $2)
+		  AND ($3 = '' OR l.stage = $3)
+		  AND ($4::uuid IS NULL OR l.company_id = $4)
+		  AND ($5::uuid IS NULL OR l.contact_id = $5)
+		  AND (l.archived_at IS NOT NULL) = $6
+		ORDER BY l.updated_at DESC, l.id LIMIT $7`,
+		org, field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, f.Archived, field.ListLimit+1)
 	list, more = field.Cap(list)
 	return list, more, err
 }
@@ -192,9 +214,14 @@ type StageTotal struct {
 
 // Totals counts every active lead by stage, in pipeline order.
 func Totals(ctx context.Context, db *sql.DB) ([]StageTotal, error) {
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := field.Collect(ctx, db, func(r field.Scanner, t *StageTotal) error {
 		return r.Scan(&t.Stage, &t.Count, &t.ValueCents)
-	}, `SELECT stage, count(*), COALESCE(sum(value_cents), 0)::bigint FROM leads WHERE archived_at IS NULL GROUP BY stage`)
+	}, `SELECT stage, count(*), COALESCE(sum(value_cents), 0)::bigint FROM leads
+		WHERE org_id = $1 AND archived_at IS NULL GROUP BY stage`, org)
 	if err != nil {
 		return nil, err
 	}

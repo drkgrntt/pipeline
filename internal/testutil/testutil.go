@@ -10,10 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"pipeline/internal/database"
+	"pipeline/internal/orgctx"
 )
 
 const template = "pipeline_template"
@@ -109,4 +111,15 @@ func start() {
 		// A template with open connections cannot be copied.
 		return db.Close()
 	}()
+}
+
+// OrgContext makes an org and returns a context that works in it, for tests of
+// the domain packages, which refuse to run without one.
+func OrgContext(t testing.TB, db *sql.DB) context.Context {
+	t.Helper()
+	var id uuid.UUID
+	if err := db.QueryRow(`INSERT INTO orgs (name) VALUES ('Test Org') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return orgctx.With(context.Background(), id)
 }

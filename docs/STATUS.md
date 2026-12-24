@@ -8,6 +8,12 @@ Start here. Update at every checkpoint and before stopping.
 
 Phone layout fixes and PWA install deployed 2026-12-20.
 
+## Multi-tenant build (branch `multi-tenant`, not merged, not deployed)
+
+Plan: `docs/multi-tenant-plan.md`. Done on the branch: migrations 00004 to 00007 (orgs, memberships, `org_id`, backfill into one "Personal" org, same-org foreign keys), `internal/orgctx`, every query scoped by org, org-aware sessions and API tokens, org switcher, `createorg` and the new `createuser`, per-account login limits. Tests: schema, SQL lint, cross-tenant routes and MCP, org switching, migration up and down with data.
+
+Before deploy: the owner decides to merge and deploy; the migration runs on startup against production data, so take a backup first and check the org and membership counts after.
+
 ## Needs the user
 
 - [x] Token made and Claude Code connected over MCP.

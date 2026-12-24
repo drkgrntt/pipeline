@@ -12,6 +12,7 @@ import (
 
 	"pipeline/internal/apitokens"
 	"pipeline/internal/mcp"
+	"pipeline/internal/orgctx"
 	"pipeline/internal/server/deps"
 	"pipeline/internal/server/middleware"
 )
@@ -50,7 +51,7 @@ func mountMCP(app *fiber.App, d deps.Deps, baseURL string) {
 			// response, so give the SDK a plain one.
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
-			handler.ServeHTTP(w, r.WithContext(mcp.WithWrite(ctx, token.CanWrite)))
+			handler.ServeHTTP(w, r.WithContext(mcp.WithWrite(orgctx.With(ctx, token.OrgID), token.CanWrite)))
 		}))(c)
 	}
 	app.Get(middleware.MCPPath, serve)

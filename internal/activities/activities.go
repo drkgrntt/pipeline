@@ -12,6 +12,7 @@ import (
 	"pipeline/internal/apperr"
 	"pipeline/internal/field"
 	"pipeline/internal/links"
+	"pipeline/internal/orgctx"
 )
 
 // Note is the kind a person writes; the other is "stage_change".
@@ -30,9 +31,10 @@ const selectAll = `
 	SELECT t.id, t.lead_id, t.contact_id, t.company_id, COALESCE(l.title, c.name, co.name, ''),
 	       t.kind, t.body, t.created_at
 	FROM activities t
-	LEFT JOIN leads l ON l.id = t.lead_id
-	LEFT JOIN contacts c ON c.id = t.contact_id
-	LEFT JOIN companies co ON co.id = t.company_id`
+	LEFT JOIN leads l ON l.id = t.lead_id AND l.org_id = t.org_id
+	LEFT JOIN contacts c ON c.id = t.contact_id AND c.org_id = t.org_id
+	LEFT JOIN companies co ON co.id = t.company_id AND co.org_id = t.org_id
+	WHERE t.org_id = $1`
 
 func scan(r field.Scanner, a *Activity) error {
 	return r.Scan(&a.ID, &a.Ref.LeadID, &a.Ref.ContactID, &a.Ref.CompanyID, &a.Subject, &a.Kind, &a.Body, &a.CreatedAt)
@@ -47,11 +49,15 @@ func AddNote(ctx context.Context, db *sql.DB, ref links.Ref, body string) (uuid.
 	if ref == (links.Ref{}) {
 		return uuid.Nil, apperr.Invalid("A note needs a lead, contact or company.")
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	var id uuid.UUID
 	err = db.QueryRowContext(ctx, `
-		INSERT INTO activities (lead_id, contact_id, company_id, kind, body)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		ref.LeadID, ref.ContactID, ref.CompanyID, Note, body).Scan(&id)
+		INSERT INTO activities (org_id, lead_id, contact_id, company_id, kind, body)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		org, ref.LeadID, ref.ContactID, ref.CompanyID, Note, body).Scan(&id)
 	return id, field.SaveError(err)
 }
 
@@ -61,30 +67,47 @@ func UpdateNote(ctx context.Context, db *sql.DB, id uuid.UUID, body string) erro
 	if err != nil {
 		return err
 	}
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
 	return field.OneRow(db.ExecContext(ctx,
-		`UPDATE activities SET body = $2, updated_at = now() WHERE id = $1 AND kind = $3`, id, body, Note))
+		`UPDATE activities SET body = $2, updated_at = now() WHERE id = $1 AND kind = $3 AND org_id = $4`,
+		id, body, Note, org))
 }
 
 // GetNote finds a hand-written note.
 func GetNote(ctx context.Context, db *sql.DB, id uuid.UUID) (Activity, error) {
-	return field.One(db.QueryRowContext(ctx, selectAll+` WHERE t.id = $1 AND t.kind = $2`, id, Note), scan)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return Activity{}, err
+	}
+	return field.One(db.QueryRowContext(ctx, selectAll+` AND t.id = $2 AND t.kind = $3`, org, id, Note), scan)
 }
 
 // Timeline is the newest entries for a record and everything under it. more
 // means older ones were left out.
 func Timeline(ctx context.Context, db *sql.DB, ref links.Ref) (list []Activity, more bool, err error) {
-	where, args := ref.Where()
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	where, args := ref.Where(org)
 	list, err = field.Collect(ctx, db, scan,
-		selectAll+` WHERE `+where+` ORDER BY t.created_at DESC, t.id LIMIT 501`, args...)
+		selectAll+` AND `+where+` ORDER BY t.created_at DESC, t.id LIMIT 501`, args...)
 	list, more = field.Cap(list)
 	return list, more, err
 }
 
 // SearchNotes finds notes containing q, newest first.
 func SearchNotes(ctx context.Context, db *sql.DB, q string) (list []Activity, more bool, err error) {
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return nil, false, err
+	}
 	list, err = field.Collect(ctx, db, scan,
-		selectAll+` WHERE t.kind = $1 AND t.body ILIKE $2 ORDER BY t.created_at DESC, t.id LIMIT $3`,
-		Note, field.Like(q), field.ListLimit+1)
+		selectAll+` AND t.kind = $2 AND t.body ILIKE $3 ORDER BY t.created_at DESC, t.id LIMIT $4`,
+		org, Note, field.Like(q), field.ListLimit+1)
 	list, more = field.Cap(list)
 	return list, more, err
 }

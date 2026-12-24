@@ -27,7 +27,7 @@ Clone the repo onto the server (or copy it with a `git bundle`), then `cp .env.e
 ## 2. Set up
 
 `sudo deploy/server-setup.sh you@example.com` makes the database, starts the app, makes the
-account and configures nginx and TLS.
+org and account (first run only) and configures nginx and TLS.
 
 Then in Cloudflare: turn the proxy on, set SSL/TLS to **Full (strict)**, and turn **Email
 Address Obfuscation** off (it injects a script the app's security policy blocks).

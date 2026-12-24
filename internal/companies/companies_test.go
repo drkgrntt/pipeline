@@ -1,7 +1,6 @@
 package companies_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -30,8 +29,8 @@ func names(list []companies.Company) (out []string) {
 }
 
 func TestArchivedCompaniesLeaveListsAndPickersButKeepTheirPage(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	keep := must(companies.Create(ctx, db, companies.Input{Name: "Keep"}))
 	old := must(companies.Create(ctx, db, companies.Input{Name: "Old"}))
 
@@ -71,14 +70,14 @@ func must2(list []companies.Company, _ bool, err error) []companies.Company {
 
 func TestArchiveUnknownCompany(t *testing.T) {
 	db := testutil.NewDB(t)
-	if err := companies.Archive(context.Background(), db, uuid.New(), true); !errors.Is(err, apperr.ErrNotFound) {
+	if err := companies.Archive(testutil.OrgContext(t, db), db, uuid.New(), true); !errors.Is(err, apperr.ErrNotFound) {
 		t.Errorf("err = %v, want not found", err)
 	}
 }
 
 func TestDeleteAnEmptyCompany(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	id := must(companies.Create(ctx, db, companies.Input{Name: "Empty"}))
 	if err := companies.Delete(ctx, db, id); err != nil {
 		t.Fatal(err)
@@ -92,8 +91,8 @@ func TestDeleteAnEmptyCompany(t *testing.T) {
 }
 
 func TestDeleteRefusesACompanyWithSomethingAttached(t *testing.T) {
-	ctx := context.Background()
 	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
 	mk := func(name string) uuid.UUID { return must(companies.Create(ctx, db, companies.Input{Name: name})) }
 
 	withContact, withLead := mk("Has contact"), mk("Has lead")

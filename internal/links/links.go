@@ -31,18 +31,21 @@ func (r Ref) Path() string {
 
 // Where is SQL matching rows of table t that belong to the record or to
 // anything under it: a company includes its contacts and leads, a contact its
-// leads. It takes the returned args as $1. The zero Ref matches every row.
-func (r Ref) Where() (string, []any) {
+// leads. Every match stays inside the org, so the zero Ref means every row of
+// the org, never of the database. The returned args start at $1 (the org); the
+// record's id, when there is one, is $2.
+func (r Ref) Where(org uuid.UUID) (string, []any) {
 	switch {
 	case r.LeadID.Valid:
-		return `t.lead_id = $1`, []any{r.LeadID.UUID}
+		return `t.org_id = $1 AND t.lead_id = $2`, []any{org, r.LeadID.UUID}
 	case r.ContactID.Valid:
-		return `(t.contact_id = $1 OR t.lead_id IN (SELECT id FROM leads WHERE contact_id = $1))`, []any{r.ContactID.UUID}
+		return `t.org_id = $1 AND (t.contact_id = $2
+			OR t.lead_id IN (SELECT id FROM leads WHERE org_id = $1 AND contact_id = $2))`, []any{org, r.ContactID.UUID}
 	case r.CompanyID.Valid:
-		return `(t.company_id = $1
-			OR t.contact_id IN (SELECT id FROM contacts WHERE company_id = $1)
-			OR t.lead_id IN (SELECT id FROM leads WHERE company_id = $1
-				OR contact_id IN (SELECT id FROM contacts WHERE company_id = $1)))`, []any{r.CompanyID.UUID}
+		return `t.org_id = $1 AND (t.company_id = $2
+			OR t.contact_id IN (SELECT id FROM contacts WHERE org_id = $1 AND company_id = $2)
+			OR t.lead_id IN (SELECT id FROM leads WHERE org_id = $1 AND (company_id = $2
+				OR contact_id IN (SELECT id FROM contacts WHERE org_id = $1 AND company_id = $2))))`, []any{org, r.CompanyID.UUID}
 	}
-	return `true`, nil
+	return `t.org_id = $1`, []any{org}
 }

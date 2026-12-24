@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pipeline/internal/apperr"
+	"pipeline/internal/orgctx"
 )
 
 const (
@@ -99,8 +100,8 @@ type Option struct {
 }
 
 // Options lists every row of a picker query that selects an id and a name.
-func Options(ctx context.Context, db *sql.DB, query string) ([]Option, error) {
-	return Collect(ctx, db, func(r Scanner, o *Option) error { return r.Scan(&o.ID, &o.Name) }, query)
+func Options(ctx context.Context, db *sql.DB, query string, args ...any) ([]Option, error) {
+	return Collect(ctx, db, func(r Scanner, o *Option) error { return r.Scan(&o.ID, &o.Name) }, query, args...)
 }
 
 // SaveError explains a reference to a record that does not exist.
@@ -128,15 +129,23 @@ func OneRow(res sql.Result, err error) error {
 // is a constant from the calling package, never user input. Archiving twice is
 // not an error.
 func SetArchived(ctx context.Context, db *sql.DB, table string, id uuid.UUID, archived bool) error {
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
 	return OneRow(db.ExecContext(ctx, `UPDATE `+table+` SET
 		archived_at = CASE WHEN $2 THEN COALESCE(archived_at, now()) END, updated_at = now()
-		WHERE id = $1`, id, archived))
+		WHERE id = $1 AND org_id = $3`, id, archived, org))
 }
 
 // Remove deletes a record that nothing refers to. If something does, the
 // database refuses and the user is told to archive instead.
 func Remove(ctx context.Context, db *sql.DB, table string, id uuid.UUID, what string) error {
-	res, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = $1`, id)
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = $1 AND org_id = $2`, id, org)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23503" {
 		return apperr.Invalid("This " + what + " still has things attached (contacts, leads, notes or reminders). Archive it instead.")
