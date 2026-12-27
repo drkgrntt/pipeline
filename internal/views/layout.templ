@@ -15,6 +15,7 @@ var navItems = []navItem{
 	{"/reminders", "Reminders"},
 	{"/search", "Search"},
 	{"/tokens", "Tokens"},
+	{"/members", "Members"},
 }
 
 // document is the shell shared by signed-in pages and the login page.
@@ -45,8 +46,8 @@ templ document(title string) {
 
 templ navLinks(active string) {
 	for _, item := range navItems {
-		if item.Path == "/tokens" && !orgctx.IsOwner(ctx) {
-			// Only an owner manages tokens, so a member isn't shown the link.
+		if (item.Path == "/tokens" || item.Path == "/members") && !orgctx.IsOwner(ctx) {
+			// Only an owner manages tokens and members, so a member isn't shown the links.
 		} else if item.Path == active {
 			<a href={ templ.SafeURL(item.Path) } aria-current="page">{ item.Label }</a>
 		} else {

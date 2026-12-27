@@ -265,3 +265,17 @@ summary { cursor: pointer; padding: var(--space-2) 0; color: var(--accent); }
 .org-menu { display: inline-flex; margin: 0; }
 .org-menu select { max-width: 12rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Members page. */
+.help { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); background: var(--surface); }
+.help > :first-child { margin-top: 0; }
+.help > :last-child { margin-bottom: 0; }
+.help pre { overflow-x: auto; margin: var(--space-2) 0; }
+.item > .inline-form { margin-bottom: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; flex-shrink: 0; }
+.item > .inline-form select { width: auto; }
+.help pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .item:has(> .inline-form) { flex-direction: column; align-items: stretch; }
+  .item > .inline-form { justify-content: flex-start; }
+}
+.muted + form { margin-top: var(--space-3); }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -55,27 +56,8 @@ func (s *Service) AddMember(ctx context.Context, userID, orgID uuid.UUID, role s
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
 	if role == RoleMember {
-		// An org keeps at least one owner: without one nobody can manage its API
-		// tokens. Lock the owners so two demotions cannot both pass.
-		rows, err := tx.QueryContext(ctx, `SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner' FOR UPDATE`, orgID)
-		if err != nil {
-			return fmt.Errorf("add member: %w", err)
-		}
-		var owners []uuid.UUID
-		for rows.Next() {
-			var id uuid.UUID
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return err
-			}
-			owners = append(owners, id)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+		if err := guardLastOwner(ctx, tx, orgID, userID); err != nil {
 			return err
-		}
-		if len(owners) == 1 && owners[0] == userID {
-			return apperr.Invalid("An org needs at least one owner. Make someone else an owner first.")
 		}
 	}
 	_, err = tx.ExecContext(ctx, `
@@ -157,4 +139,136 @@ func (s *Service) SwitchOrg(ctx context.Context, sessionID, userID, orgID uuid.U
 		return err
 	}
 	return nil
+}
+
+// guardLastOwner refuses a change that would leave the org with no owner, if
+// userID is the org's only owner. It locks the owners, so two concurrent
+// demotions cannot both pass. Call it inside the transaction that makes the change.
+func guardLastOwner(ctx context.Context, tx *sql.Tx, orgID, userID uuid.UUID) error {
+	// An org keeps at least one owner: without one nobody can manage its API
+	// tokens.
+	rows, err := tx.QueryContext(ctx, `SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner' FOR UPDATE`, orgID)
+	if err != nil {
+		return fmt.Errorf("check owners: %w", err)
+	}
+	var owners []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		owners = append(owners, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(owners) == 1 && owners[0] == userID {
+		return apperr.Invalid("An org needs at least one owner. Make someone else an owner first.")
+	}
+	return nil
+}
+
+// Member is one person in an org.
+type Member struct {
+	UserID uuid.UUID
+	Email  string
+	Role   string
+	Joined time.Time
+}
+
+// maxMembers caps the list; an org this size is far past what the screen is for.
+const maxMembers = 500
+
+// Members lists an org's people, oldest first.
+func (s *Service) Members(ctx context.Context, orgID uuid.UUID) ([]Member, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT u.id, u.email, m.role, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.org_id = $1 ORDER BY m.created_at, u.email, u.id LIMIT $2`, orgID, maxMembers)
+	if err != nil {
+		return nil, fmt.Errorf("list members: %w", err)
+	}
+	defer rows.Close()
+	var out []Member
+	for rows.Next() {
+		var m Member
+		if err := rows.Scan(&m.UserID, &m.Email, &m.Role, &m.Joined); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SetMemberRole changes the role of someone already in the org. A person who is
+// not in it is ErrNotMember, the same as one who does not exist. The last owner
+// cannot be demoted.
+func (s *Service) SetMemberRole(ctx context.Context, orgID, userID uuid.UUID, role string) error {
+	if role != RoleOwner && role != RoleMember {
+		return apperr.Invalid("A role is owner or member.")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("set role: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	if role == RoleMember {
+		if err := guardLastOwner(ctx, tx, orgID, userID); err != nil {
+			return err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE memberships SET role = $3 WHERE user_id = $1 AND org_id = $2`, userID, orgID, role)
+	if err != nil {
+		return fmt.Errorf("set role: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err == nil {
+			err = ErrNotMember
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
+// RemoveMember takes someone out of the org, and in the same transaction moves
+// their sessions in this org to the oldest other org they belong to, or ends
+// them if there is none. The next request on such a session is already in
+// the new org (or signed out). API tokens belong to the org, not the person,
+// so they are not touched. The last owner cannot be removed.
+func (s *Service) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("remove member: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	if err := guardLastOwner(ctx, tx, orgID, userID); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id = $1 AND org_id = $2`, userID, orgID)
+	if err != nil {
+		return fmt.Errorf("remove member: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err == nil {
+			err = ErrNotMember
+		}
+		return err
+	}
+	var next uuid.NullUUID
+	err = tx.QueryRowContext(ctx, `
+		SELECT org_id FROM memberships WHERE user_id = $1 AND org_id <> $2
+		ORDER BY created_at, org_id LIMIT 1`, userID, orgID).Scan(&next)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("remove member: %w", err)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		_, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1 AND org_id = $2`, userID, orgID)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE sessions SET org_id = $3, updated_at = now() WHERE user_id = $1 AND org_id = $2`, userID, orgID, next.UUID)
+	}
+	if err != nil {
+		return fmt.Errorf("remove member: %w", err)
+	}
+	return tx.Commit()
 }

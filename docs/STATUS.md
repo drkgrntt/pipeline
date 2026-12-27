@@ -12,6 +12,8 @@ Phone layout fixes and PWA install deployed 2026-12-20.
 
 Plan: `docs/multi-tenant-plan.md`. Done on the branch: migrations 00004 to 00007 (orgs, memberships, `org_id`, backfill into one "Personal" org, same-org foreign keys), `internal/orgctx`, every query scoped by org, org-aware sessions and API tokens, org switcher, `createorg` and the new `createuser`, per-account login limits. Tests: schema, SQL lint, cross-tenant routes and MCP, org switching, migration up and down with data.
 
+Members screen (branch `members-screen`, from main, not merged, not deployed, no migration): `/members`, owner only, lists members and lets an owner change a role or remove someone. Removing moves that person's sessions in the org to their oldest other org, or signs them out if they have none, in the same transaction, so access ends on their next request. Not covered: API tokens belong to the org, so a removed person who copied a token still has it until it is revoked on the Tokens page. An owner can't change or remove themselves there, and `createuser` can change a role (`-join -role`) but cannot remove anyone. Adding people stays `createuser`. Proved 2026-12-27 on a throwaway Postgres 13 with two orgs at 375, 768 and 1280px: no cross-org leaks found.
+
 Before deploy: the owner decides to merge and deploy; the migration runs on startup against production data, so take a backup first and check the org and membership counts after.
 
 ## Needs the user
@@ -67,3 +69,4 @@ Before deploy: the owner decides to merge and deploy; the migration runs on star
 - 2026-12-20: fixed the review findings (rate limits, tokens on reset, fasthttp) and redeployed.
 - 2026-12-20: fixed the phone menu, overflow and tap targets; added PWA install.
 - 2026-12-20: added a hamburger menu for screens under 640px.
+- 2026-12-27: built the members screen and ran the first `prove` pass over the multi-tenant build (not merged or deployed).
