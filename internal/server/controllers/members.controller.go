@@ -89,7 +89,7 @@ func init() {
 			if err := notSelf(c, m); err != nil {
 				return fail(c, err, func(msg string) error { return page(c, msg) })
 			}
-			err = d.Auth.RemoveMember(c.UserContext(), middleware.OrgID(c), m.UserID)
+			_, err = d.Auth.RemoveMember(c.UserContext(), middleware.OrgID(c), m.UserID)
 			if errors.Is(err, auth.ErrNotMember) {
 				return apperr.ErrNotFound
 			}

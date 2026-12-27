@@ -9,8 +9,30 @@ import (
 
 	"github.com/google/uuid"
 
+	"pipeline/internal/apitokens"
 	"pipeline/internal/auth"
+	"pipeline/internal/orgctx"
 )
+
+func removeMember(x teamOrgs, org, user uuid.UUID) error {
+	_, err := x.d.Auth.RemoveMember(context.Background(), org, user)
+	return err
+}
+
+// tokenBy makes an API token in org, recorded as made by user (uuid.Nil: unknown).
+func (x teamOrgs) tokenBy(org string, user uuid.UUID, name string) string {
+	x.t.Helper()
+	secret, err := apitokens.Create(orgctx.With(context.Background(), uuid.MustParse(org)), x.d.DB, name, true, user)
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	return secret
+}
+
+func (x teamOrgs) tokenWorks(secret string) bool {
+	_, err := apitokens.Authenticate(context.Background(), x.d.DB, secret, x.d.Now())
+	return err == nil
+}
 
 // teamOrgs is two orgs where a@b.co (signed in) owns org A, plus:
 //   - carol: a member of A only, with a session in A
@@ -144,7 +166,7 @@ func TestAnOrgKeepsItsLastOwner(t *testing.T) {
 	if err := x.d.Auth.SetMemberRole(ctx, org, x.alice, auth.RoleMember); err == nil {
 		t.Error("the last owner was demoted")
 	}
-	if err := x.d.Auth.RemoveMember(ctx, org, x.alice); err == nil {
+	if err := removeMember(x, org, x.alice); err == nil {
 		t.Error("the last owner was removed")
 	}
 	if x.roleOf(x.alice, x.a.org) != "owner" {
@@ -154,10 +176,10 @@ func TestAnOrgKeepsItsLastOwner(t *testing.T) {
 	if err := x.d.Auth.SetMemberRole(ctx, org, x.carol, auth.RoleOwner); err != nil {
 		t.Fatal(err)
 	}
-	if err := x.d.Auth.RemoveMember(ctx, org, x.alice); err != nil {
+	if err := removeMember(x, org, x.alice); err != nil {
 		t.Errorf("removing one of two owners: %v", err)
 	}
-	if err := x.d.Auth.RemoveMember(ctx, org, x.carol); err == nil {
+	if err := removeMember(x, org, x.carol); err == nil {
 		t.Error("the new last owner was removed")
 	}
 }
@@ -227,4 +249,146 @@ func TestRemovalCutsAccessAtOnce(t *testing.T) {
 	}
 	// The people who stay are untouched.
 	x.web.get("/companies/"+x.a.company, "Alpha")
+}
+
+// Removing someone revokes the API tokens they made in this org, in the same
+// step. Other people's tokens, tokens with no known creator, and the person's
+// tokens in their other orgs are left alone.
+func TestRemovalRevokesTheTokensTheMemberMade(t *testing.T) {
+	x := newTeam(t)
+	daveInA := x.tokenBy(x.a.org, x.dave, "dave in A")
+	daveInA2 := x.tokenBy(x.a.org, x.dave, "dave in A again")
+	daveInB := x.tokenBy(x.b.org, x.dave, "dave in B")
+	carolInA := x.tokenBy(x.a.org, x.carol, "carol in A")
+	aliceInA := x.tokenBy(x.a.org, x.alice, "alice in A")
+	unknownInA := x.tokenBy(x.a.org, uuid.Nil, "unknown in A")
+	all := []string{daveInA, daveInA2, daveInB, carolInA, aliceInA, unknownInA}
+	for i, s := range all {
+		if !x.tokenWorks(s) {
+			t.Fatalf("token %d does not work before removal", i)
+		}
+	}
+	x.web.post("/members/"+x.dave.String()+"/remove", url.Values{})
+
+	if x.tokenWorks(daveInA) || x.tokenWorks(daveInA2) {
+		t.Error("a token the removed member made in this org still works")
+	}
+	for name, ok := range map[string]bool{
+		"dave's token in org B":  x.tokenWorks(daveInB),
+		"carol's token":          x.tokenWorks(carolInA),
+		"alice's token":          x.tokenWorks(aliceInA),
+		"token of unknown maker": x.tokenWorks(unknownInA),
+	} {
+		if !ok {
+			t.Errorf("removing dave revoked %s", name)
+		}
+	}
+	// The count is how many live tokens that person made in the org.
+	n, err := x.d.Auth.RemoveMember(context.Background(), uuid.MustParse(x.a.org), x.carol)
+	if err != nil || n != 1 {
+		t.Errorf("removing carol: revoked %d, %v; want 1", n, err)
+	}
+	if x.tokenWorks(carolInA) || !x.tokenWorks(aliceInA) || !x.tokenWorks(unknownInA) {
+		t.Error("removing carol touched the wrong tokens")
+	}
+	// The tokens page keeps them, marked revoked, so the owner sees what happened.
+	x.web.get("/tokens", "dave in A", "Revoked")
+}
+
+// A failed removal revokes nothing: the revoke is in the removal's transaction.
+func TestRefusedRemovalKeepsTheTokens(t *testing.T) {
+	x := newTeam(t)
+	s := x.tokenBy(x.a.org, x.alice, "alice")
+	if err := removeMember(x, uuid.MustParse(x.a.org), x.alice); err == nil {
+		t.Fatal("the last owner was removed")
+	}
+	if err := removeMember(x, uuid.MustParse(x.a.org), uuid.New()); err == nil {
+		t.Fatal("a stranger was removed")
+	}
+	if !x.tokenWorks(s) {
+		t.Error("a refused removal revoked the owner's token")
+	}
+}
+
+// Changing a role is not removal: nothing is revoked.
+func TestRoleChangeKeepsTheMembersTokens(t *testing.T) {
+	x := newTeam(t)
+	s := x.tokenBy(x.a.org, x.carol, "carol")
+	path := "/members/" + x.carol.String() + "/role"
+	x.web.post(path, url.Values{"role": {"owner"}})
+	x.web.post(path, url.Values{"role": {"member"}})
+	if !x.tokenWorks(s) {
+		t.Error("a role change revoked the member's token")
+	}
+}
+
+// An owner of another org cannot see or revoke this org's tokens, and removing
+// a person from their own org never reaches this one.
+func TestAnotherOrgsOwnerCannotSeeOrRevokeTokens(t *testing.T) {
+	x := newTeam(t)
+	secret := x.tokenBy(x.a.org, x.dave, "dave in A")
+	bobCookie, err := x.d.Auth.CreateSession(context.Background(), uuid.MustParse(x.b.user), uuid.MustParse(x.b.org), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := x.as(bobCookie, "GET", "/tokens", nil)
+	if code != 200 || strings.Contains(body, "dave in A") || strings.Contains(body, "dave@b.co") || strings.Contains(body, "Alpha token") {
+		t.Errorf("org B's token page shows org A's tokens: %d", code)
+	}
+	var id string
+	if err := x.d.DB.QueryRow(`SELECT id FROM api_tokens WHERE name = 'dave in A'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct{ method, path string }{{"GET", "/tokens/" + id + "/revoke"}, {"POST", "/tokens/" + id + "/revoke"}} {
+		if code, _ := x.as(bobCookie, r.method, r.path, url.Values{}); code != 404 {
+			t.Errorf("org B's owner %s %s: %d, want 404", r.method, r.path, code)
+		}
+	}
+	// Bob removing dave from org B (dave is a member of B) leaves dave's org A token.
+	if _, err := x.d.Auth.RemoveMember(context.Background(), uuid.MustParse(x.b.org), x.dave); err != nil {
+		t.Fatal(err)
+	}
+	if !x.tokenWorks(secret) {
+		t.Error("removing dave from org B revoked his token in org A")
+	}
+}
+
+// The tokens page says who made each token, or "unknown".
+func TestTokensPageShowsTheCreator(t *testing.T) {
+	x := newTeam(t)
+	x.tokenBy(x.a.org, x.carol, "carol one")
+	x.web.get("/tokens", "carol one", "made by carol@b.co", "Alpha token", "made by unknown")
+	// A token made on the page records the signed-in person.
+	if code, _ := x.as(x.web.cookie, "POST", "/tokens", url.Values{"name": {"from the page"}}); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	var by string
+	if err := x.d.DB.QueryRow(`SELECT u.email FROM api_tokens t JOIN users u ON u.id = t.created_by_user_id WHERE t.name = 'from the page'`).Scan(&by); err != nil || by != "a@b.co" {
+		t.Errorf("creator of a token made on the page: %q, %v", by, err)
+	}
+}
+
+// The confirm page says what will happen to the person's tokens.
+func TestRemovePageExplainsTokens(t *testing.T) {
+	x := newTeam(t)
+	x.web.get("/members/"+x.carol.String()+"/remove", "revokes the API tokens", "unknown")
+}
+
+// Deleting an account does not revoke its tokens; the creator just becomes unknown.
+func TestDeletedCreatorBecomesUnknown(t *testing.T) {
+	x := newTeam(t)
+	s := x.tokenBy(x.a.org, x.carol, "carol")
+	if _, err := x.d.DB.Exec(`DELETE FROM sessions WHERE user_id = $1`, x.carol); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.d.DB.Exec(`DELETE FROM memberships WHERE user_id = $1`, x.carol); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.d.DB.Exec(`DELETE FROM users WHERE id = $1`, x.carol); err != nil {
+		t.Fatal(err)
+	}
+	if !x.tokenWorks(s) {
+		t.Error("deleting the creator revoked the token")
+	}
+	x.web.get("/tokens", "carol", "made by unknown")
 }

@@ -136,7 +136,7 @@ func TestServicesFailClosedWithoutAnOrg(t *testing.T) {
 		"activities.Search":   func() error { _, _, err := activities.SearchNotes(ctx, d.DB, ""); return err },
 		"activities.AddNote":  func() error { _, err := activities.AddNote(ctx, d.DB, links.Lead(id), "x"); return err },
 		"apitokens.List":      func() error { _, err := apitokens.List(ctx, d.DB); return err },
-		"apitokens.Create":    func() error { _, err := apitokens.Create(ctx, d.DB, "x", false); return err },
+		"apitokens.Create":    func() error { _, err := apitokens.Create(ctx, d.DB, "x", false, uuid.Nil); return err },
 		"apitokens.Revoke":    func() error { return apitokens.Revoke(ctx, d.DB, id, d.Now()) },
 	}
 	for name, call := range calls {

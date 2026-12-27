@@ -22,11 +22,21 @@ go run ./cmd/createorg -name "Me and Jake"                  # prints the id
 go run ./cmd/createuser -email jake@example.com -org <id>   # new account, asks for a password
 go run ./cmd/createuser -email you@example.com -org <id> -join   # existing account joins
 go run ./cmd/createuser -email jake@example.com -reset      # new password; signs that account out
+go run ./cmd/createuser -email jake@example.com -org <id> -remove   # take them out of that org
 ```
 
 `createuser` refuses an email that already has an account unless you pass
 `-join` or `-reset`. Without `-role`, the first account in an org becomes its owner,
 later ones members, and `-join` leaves an existing role alone.
+
+`-remove` does what the Members screen's Remove does (same code): their sessions in
+that org move to another org or end, and the API tokens they made in that org are
+revoked. It asks for no password, refuses the org's last owner, errors if the
+account isn't in the org, and can't be combined with `-reset`, `-join` or `-role`.
+It never deletes the account: if that was their only org, the account still exists
+but can't log in until you `-join` it to an org again. Tokens made before creators
+were recorded show "made by unknown" and are never revoked this way; revoke them
+on the Tokens page.
 
 ## Use it from Claude Code
 
