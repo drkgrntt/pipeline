@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pipeline/internal/apitokens"
 	"pipeline/internal/apperr"
 )
 
@@ -234,33 +235,35 @@ func (s *Service) SetMemberRole(ctx context.Context, orgID, userID uuid.UUID, ro
 // RemoveMember takes someone out of the org, and in the same transaction moves
 // their sessions in this org to the oldest other org they belong to, or ends
 // them if there is none. The next request on such a session is already in
-// the new org (or signed out). API tokens belong to the org, not the person,
-// so they are not touched. The last owner cannot be removed.
-func (s *Service) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) error {
+// the new org (or signed out). It also revokes the live API tokens this person
+// made in this org and returns how many; tokens with no recorded creator, and
+// the person's tokens in other orgs, are not touched. The last owner cannot be
+// removed. The CLI and the members screen both come through here.
+func (s *Service) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("remove member: %w", err)
+		return 0, fmt.Errorf("remove member: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
 	if err := guardLastOwner(ctx, tx, orgID, userID); err != nil {
-		return err
+		return 0, err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id = $1 AND org_id = $2`, userID, orgID)
 	if err != nil {
-		return fmt.Errorf("remove member: %w", err)
+		return 0, fmt.Errorf("remove member: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		if err == nil {
 			err = ErrNotMember
 		}
-		return err
+		return 0, err
 	}
 	var next uuid.NullUUID
 	err = tx.QueryRowContext(ctx, `
 		SELECT org_id FROM memberships WHERE user_id = $1 AND org_id <> $2
 		ORDER BY created_at, org_id LIMIT 1`, userID, orgID).Scan(&next)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("remove member: %w", err)
+		return 0, fmt.Errorf("remove member: %w", err)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		_, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1 AND org_id = $2`, userID, orgID)
@@ -268,7 +271,11 @@ func (s *Service) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) err
 		_, err = tx.ExecContext(ctx, `UPDATE sessions SET org_id = $3, updated_at = now() WHERE user_id = $1 AND org_id = $2`, userID, orgID, next.UUID)
 	}
 	if err != nil {
-		return fmt.Errorf("remove member: %w", err)
+		return 0, fmt.Errorf("remove member: %w", err)
 	}
-	return tx.Commit()
+	revoked, err := apitokens.RevokeCreatedBy(ctx, tx, orgID, userID)
+	if err != nil {
+		return 0, err
+	}
+	return revoked, tx.Commit()
 }

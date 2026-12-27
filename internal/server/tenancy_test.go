@@ -80,7 +80,7 @@ func newTwoOrgs(t *testing.T) twoOrgs {
 // tokenFor makes an API token that belongs to one org.
 func (x twoOrgs) tokenFor(org, name string, canWrite bool) string {
 	x.t.Helper()
-	secret, err := apitokens.Create(orgctx.With(context.Background(), uuid.MustParse(org)), x.d.DB, name, canWrite)
+	secret, err := apitokens.Create(orgctx.With(context.Background(), uuid.MustParse(org)), x.d.DB, name, canWrite, uuid.Nil)
 	if err != nil {
 		x.t.Fatal(err)
 	}

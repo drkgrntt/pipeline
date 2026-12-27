@@ -60,7 +60,7 @@ templ MemberRemove(m auth.Member) {
 	@Layout("Remove member", "/members") {
 		@PageHeader("Remove member")
 		<p>Remove { m.Email } from this org? They lose access to its records on their next click. If they are in another org they stay signed in there; otherwise they are signed out.</p>
-		<p class="muted">API tokens belong to the org, not a person. If they ever saw a token, revoke it on the Tokens page.</p>
+		<p>This also revokes the API tokens they made in this org. Tokens made before creators were recorded show "made by unknown" on the Tokens page; if they ever saw one of those, revoke it there yourself.</p>
 		<form method="post" action={ templ.SafeURL(path("members", m.UserID) + "/remove") }>
 			<div class="actions">
 				<button type="submit" class="button-danger">Remove</button>

@@ -23,6 +23,13 @@ func tokenTime(t *time.Time, loc *time.Location) string {
 	return t.In(loc).Format("2006-01-02 15:04")
 }
 
+func creatorName(email string) string {
+	if email == "" {
+		return "unknown"
+	}
+	return email
+}
+
 templ Tokens(d TokensData) {
 	@Layout("API tokens", "/tokens") {
 		@PageHeader("API tokens")
@@ -47,6 +54,7 @@ templ Tokens(d TokensData) {
 								} else {
 									Read only
 								}
+								· made by { creatorName(t.CreatedBy) }
 								· last used { tokenTime(t.LastUsedAt, d.Location) }
 							</p>
 						</div>

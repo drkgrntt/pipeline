@@ -29,7 +29,7 @@ func init() {
 		// it is never put in a URL or cookie.
 		app.Post("/tokens", func(c *fiber.Ctx) error {
 			data := views.TokensData{Name: c.FormValue("name"), CanWrite: c.FormValue("can_write") != ""}
-			secret, err := apitokens.Create(c.UserContext(), d.DB, data.Name, data.CanWrite)
+			secret, err := apitokens.Create(c.UserContext(), d.DB, data.Name, data.CanWrite, middleware.UserID(c))
 			if err != nil {
 				return fail(c, err, func(msg string) error {
 					data.Error = msg

@@ -34,10 +34,13 @@ var ErrNoToken = errors.New("no such API token")
 
 // Token is one token's record. The token itself is not kept.
 type Token struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID // the one org this token works in
-	Name       string
-	CanWrite   bool
+	ID       uuid.UUID
+	OrgID    uuid.UUID // the one org this token works in
+	Name     string
+	CanWrite bool
+	// CreatedBy is the email of the person who made it; empty when unknown
+	// (made before creators were recorded, or the account is gone).
+	CreatedBy  string
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
 	CreatedAt  time.Time
@@ -48,9 +51,9 @@ func hash(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Create makes a token for the context's org and returns it. This is the only
-// time it can be read.
-func Create(ctx context.Context, db *sql.DB, name string, canWrite bool) (string, error) {
+// Create makes a token for the context's org, recorded as made by createdBy
+// (uuid.Nil for none), and returns it. This is the only time it can be read.
+func Create(ctx context.Context, db *sql.DB, name string, canWrite bool, createdBy uuid.UUID) (string, error) {
 	name = strings.TrimSpace(name)
 	switch {
 	case name == "":
@@ -69,9 +72,13 @@ func Create(ctx context.Context, db *sql.DB, name string, canWrite bool) (string
 		return "", fmt.Errorf("random token: %w", err)
 	}
 	secret := prefix + base64.RawURLEncoding.EncodeToString(b)
+	var by uuid.NullUUID
+	if createdBy != uuid.Nil {
+		by = uuid.NullUUID{UUID: createdBy, Valid: true}
+	}
 	_, err = db.ExecContext(ctx,
-		`INSERT INTO api_tokens (org_id, name, token_hash, can_write) VALUES ($1, $2, $3, $4)`,
-		org, name, hash(secret), canWrite)
+		`INSERT INTO api_tokens (org_id, name, token_hash, can_write, created_by_user_id) VALUES ($1, $2, $3, $4, $5)`,
+		org, name, hash(secret), canWrite, by)
 	if err != nil {
 		return "", fmt.Errorf("create API token: %w", err)
 	}
@@ -85,9 +92,10 @@ func List(ctx context.Context, db *sql.DB) ([]Token, error) {
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT id, name, can_write, last_used_at, revoked_at, created_at FROM api_tokens
-		WHERE org_id = $2
-		ORDER BY revoked_at IS NOT NULL, created_at DESC, id LIMIT $1`, maxList, org)
+		SELECT t.id, t.name, t.can_write, COALESCE(u.email, ''), t.last_used_at, t.revoked_at, t.created_at
+		FROM api_tokens t LEFT JOIN users u ON u.id = t.created_by_user_id
+		WHERE t.org_id = $2
+		ORDER BY t.revoked_at IS NOT NULL, t.created_at DESC, t.id LIMIT $1`, maxList, org)
 	if err != nil {
 		return nil, fmt.Errorf("list API tokens: %w", err)
 	}
@@ -95,7 +103,7 @@ func List(ctx context.Context, db *sql.DB) ([]Token, error) {
 	var out []Token
 	for rows.Next() {
 		var t Token
-		if err := rows.Scan(&t.ID, &t.Name, &t.CanWrite, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.CanWrite, &t.CreatedBy, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt); err != nil {
 			return nil, fmt.Errorf("list API tokens: %w", err)
 		}
 		out = append(out, t)
@@ -111,8 +119,10 @@ func Get(ctx context.Context, db *sql.DB, id uuid.UUID) (Token, error) {
 	}
 	t := Token{ID: id, OrgID: org}
 	err = db.QueryRowContext(ctx,
-		`SELECT name, can_write, last_used_at, revoked_at, created_at FROM api_tokens WHERE id = $1 AND org_id = $2`, id, org).
-		Scan(&t.Name, &t.CanWrite, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt)
+		`SELECT t.name, t.can_write, COALESCE(u.email, ''), t.last_used_at, t.revoked_at, t.created_at
+		FROM api_tokens t LEFT JOIN users u ON u.id = t.created_by_user_id
+		WHERE t.id = $1 AND t.org_id = $2`, id, org).
+		Scan(&t.Name, &t.CanWrite, &t.CreatedBy, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Token{}, apperr.ErrNotFound
 	}
@@ -141,6 +151,20 @@ func Revoke(ctx context.Context, db *sql.DB, id uuid.UUID, now time.Time) error 
 		return apperr.ErrNotFound
 	}
 	return nil
+}
+
+// RevokeCreatedBy revokes the org's live tokens that createdBy made, inside the
+// caller's transaction, and returns how many it revoked. Tokens with no recorded
+// creator are never touched, and neither are the person's tokens in other orgs.
+func RevokeCreatedBy(ctx context.Context, tx *sql.Tx, org, createdBy uuid.UUID) (int, error) {
+	res, err := tx.ExecContext(ctx, `
+		UPDATE api_tokens SET revoked_at = now()
+		WHERE org_id = $1 AND created_by_user_id = $2 AND revoked_at IS NULL`, org, createdBy)
+	if err != nil {
+		return 0, fmt.Errorf("revoke API tokens: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
 }
 
 // Authenticate returns the live token matching secret, or ErrNoToken. The token

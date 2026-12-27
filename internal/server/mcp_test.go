@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"pipeline/internal/apitokens"
@@ -56,7 +57,7 @@ func connect(t *testing.T, endpoint, token string) (*sdk.ClientSession, error) {
 
 func newToken(t *testing.T, d deps.Deps, canWrite bool) string {
 	t.Helper()
-	secret, err := apitokens.Create(testOrg(t, d), d.DB, "test", canWrite)
+	secret, err := apitokens.Create(testOrg(t, d), d.DB, "test", canWrite, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}

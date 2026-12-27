@@ -1,6 +1,7 @@
 // Command createuser makes an account in an org, adds an existing account to
-// another org, or resets one account's password. It never overwrites an
-// existing account unless -reset is given.
+// another org, removes one from an org, or resets one account's password. It
+// never overwrites an existing account unless -reset is given, and never
+// deletes an account.
 package main
 
 import (
@@ -24,6 +25,7 @@ import (
 type options struct {
 	email, org, role string
 	reset, join      bool
+	remove           bool
 }
 
 func main() {
@@ -33,6 +35,7 @@ func main() {
 	flag.StringVar(&o.role, "role", "", "owner or member (default: owner for an org with no owner, else member; -join keeps an existing role)")
 	flag.BoolVar(&o.reset, "reset", false, "change this existing account's password; no org needed")
 	flag.BoolVar(&o.join, "join", false, "add this existing account to -org; no password asked")
+	flag.BoolVar(&o.remove, "remove", false, "take this account out of -org, as the members screen does: ends its sessions there and revokes the API tokens it made there; no password asked; refuses the org's last owner; not with -reset, -join or -role")
 	flag.Parse()
 	if err := run(o); err != nil {
 		fmt.Fprintln(os.Stderr, "createuser:", err)
@@ -40,12 +43,23 @@ func main() {
 	}
 }
 
-func run(o options) error {
+// validate checks the flags against each other, before anything is read or opened.
+func validate(o options) error {
 	if o.email == "" {
 		return errors.New("-email is required")
 	}
 	if o.reset && o.join {
 		return errors.New("use -reset or -join, not both")
+	}
+	if o.remove && (o.reset || o.join || o.role != "") {
+		return errors.New("-remove cannot be combined with -reset, -join or -role")
+	}
+	return nil
+}
+
+func run(o options) error {
+	if err := validate(o); err != nil {
+		return err
 	}
 	var org uuid.UUID
 	if !o.reset {
@@ -56,7 +70,7 @@ func run(o options) error {
 	}
 	ctx := context.Background()
 	password := ""
-	if !o.join {
+	if !o.join && !o.remove {
 		var err error
 		if password, err = readPassword(); err != nil {
 			return err
@@ -70,6 +84,8 @@ func run(o options) error {
 	svc := auth.New(db)
 
 	switch {
+	case o.remove:
+		return removeFromOrg(ctx, svc, o.email, org, os.Stdout)
 	case o.reset:
 		if err := svc.SetPassword(ctx, o.email, password); err != nil {
 			return err
@@ -111,6 +127,38 @@ func run(o options) error {
 			return err
 		}
 		fmt.Println("Account created in the org as", role+".")
+	}
+	return nil
+}
+
+// removeFromOrg is the members screen's removal, run from the command line: it
+// goes through the same service method, so sessions and tokens behave the same.
+// The account itself is never deleted.
+func removeFromOrg(ctx context.Context, svc *auth.Service, email string, org uuid.UUID, out io.Writer) error {
+	id, err := svc.UserByEmail(ctx, email)
+	if errors.Is(err, auth.ErrNoUser) {
+		return errors.New("no account with that email")
+	}
+	if err != nil {
+		return err
+	}
+	revoked, err := svc.RemoveMember(ctx, org, id)
+	if errors.Is(err, auth.ErrNotMember) {
+		return errors.New("that account is not in that org")
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Removed %s from the org. Their sessions there are moved to another org or ended.\n", strings.TrimSpace(email))
+	fmt.Fprintf(out, "Revoked %d API token(s) they made in this org. Tokens with an unknown maker are never touched; check the Tokens page.\n", revoked)
+	rest, err := svc.OrgsOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(rest) == 0 {
+		fmt.Fprintln(out, "That account is in no other org, so it still exists but cannot log in. Use -join to add it to an org again.")
+	} else {
+		fmt.Fprintf(out, "The account is still in %d other org(s).\n", len(rest))
 	}
 	return nil
 }
