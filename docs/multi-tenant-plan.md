@@ -27,8 +27,8 @@ Built on this branch (not merged, not deployed):
   tokens; before, it revoked every token.
 - Failed logins: 10 an hour per address and account, 100 per account from anywhere, no cap across accounts (was 50 across all).
 - The last owner of an org cannot be demoted. Rolling back the migrations is refused once a second org exists.
-- Not built: a screen to manage members (use `createuser -join`), row-level
-  security, per-org settings.
+- Members screen: built on branch `members-screen` (list, change role, remove; adding people stays `createuser`).
+- Not built: row-level security, per-org settings.
 
 ## What is single-tenant today
 

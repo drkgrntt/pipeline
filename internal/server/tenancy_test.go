@@ -21,6 +21,7 @@ import (
 
 type orgData struct {
 	org, company, contact, lead, note, reminder, token string
+	user                                               string // an owner of the org who can sign in nowhere (set for org B only)
 }
 
 type twoOrgs struct {
@@ -57,6 +58,9 @@ func newTwoOrgs(t *testing.T) twoOrgs {
 	form := addLogin(t, d) // a@b.co, made a member of org A only below
 	// Bob never signs in, so he is inserted directly.
 	if _, err := d.DB.Exec(`INSERT INTO users (email, password_hash) VALUES ('bob@b.co', 'unused')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DB.QueryRow(`SELECT id FROM users WHERE email = 'bob@b.co'`).Scan(&x.b.user); err != nil {
 		t.Fatal(err)
 	}
 	for email, org := range map[string]string{"a@b.co": x.a.org, "bob@b.co": x.b.org} {
@@ -165,6 +169,10 @@ func (x twoOrgs) crossTenantRoutes() map[string]struct {
 
 		"GET /tokens/:id/revoke":  {x.b.token, nil},
 		"POST /tokens/:id/revoke": {x.b.token, url.Values{}},
+
+		"GET /members/:id/remove":  {x.b.user, nil},
+		"POST /members/:id/remove": {x.b.user, url.Values{}},
+		"POST /members/:id/role":   {x.b.user, url.Values{"role": {"member"}}},
 	}
 }
 
@@ -211,7 +219,7 @@ func TestOneOrgCannotSeeAnothersRecordsInListsOrSearch(t *testing.T) {
 		"/", "/companies", "/companies?archived=1", "/contacts", "/contacts?archived=1",
 		"/leads", "/leads?archived=1", "/leads?stage=new", "/reminders", "/reminders?done=1",
 		"/search?q=Bravo", "/search?q=bravo+note", "/companies?q=Bravo", "/contacts?q=Bravo",
-		"/contacts/new", "/leads/new", "/tokens",
+		"/contacts/new", "/leads/new", "/tokens", "/members",
 	} {
 		body := x.web.get(path)
 		// A search page echoes the words typed into it, so look for B's

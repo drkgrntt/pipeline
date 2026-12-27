@@ -1,0 +1,71 @@
+package views
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+
+	"pipeline/internal/auth"
+)
+
+// MembersData is the members page.
+type MembersData struct {
+	Members  []auth.Member
+	Org      uuid.UUID
+	Self     uuid.UUID
+	Location *time.Location
+	Error    string
+}
+
+templ Members(d MembersData) {
+	@Layout("Members", "/members") {
+		@PageHeader("Members")
+		<p class="muted">Everyone in this org has the same access to its records. Only owners manage tokens and members.</p>
+		@ErrorMessage(d.Error)
+		<ul class="items">
+			for _, m := range d.Members {
+				<li class="item">
+					<div class="item-body">
+						<span>{ m.Email }</span>
+						<p class="muted">{ title(m.Role) } · joined { m.Joined.In(d.Location).Format("2006-01-02") }</p>
+					</div>
+					if m.UserID == d.Self {
+						<span class="muted">You</span>
+					} else {
+						<form method="post" action={ templ.SafeURL(path("members", m.UserID) + "/role") } class="inline-form">
+							<label class="visually-hidden" for={ "role-" + m.UserID.String() }>Role of { m.Email }</label>
+							<select id={ "role-" + m.UserID.String() } name="role">
+								<option value="owner" selected?={ m.Role == "owner" }>Owner</option>
+								<option value="member" selected?={ m.Role == "member" }>Member</option>
+							</select>
+							<button type="submit" class="button-quiet">Save</button>
+							<a href={ templ.SafeURL(path("members", m.UserID) + "/remove") }>Remove</a>
+						</form>
+					}
+				</li>
+			}
+		</ul>
+		<h2>Add someone</h2>
+		<div class="help">
+			<p>Adding people is done with a command on the server, from the pipeline folder. For a new account (it asks for a password):</p>
+			<pre><code>createuser -email person@example.com -org { d.Org.String() }</code></pre>
+			<p>For an account that already exists:</p>
+			<pre><code>createuser -email person@example.com -org { d.Org.String() } -join</code></pre>
+			<p class="muted">Add <code>-role owner</code> to make them an owner. To change your own role, run it with <code>-join -role</code>.</p>
+		</div>
+	}
+}
+
+templ MemberRemove(m auth.Member) {
+	@Layout("Remove member", "/members") {
+		@PageHeader("Remove member")
+		<p>Remove { m.Email } from this org? They lose access to its records on their next click. If they are in another org they stay signed in there; otherwise they are signed out.</p>
+		<p class="muted">API tokens belong to the org, not a person. If they ever saw a token, revoke it on the Tokens page.</p>
+		<form method="post" action={ templ.SafeURL(path("members", m.UserID) + "/remove") }>
+			<div class="actions">
+				<button type="submit" class="button-danger">Remove</button>
+				<a class="button button-quiet" href="/members">Cancel</a>
+			</div>
+		</form>
+	}
+}
