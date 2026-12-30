@@ -324,3 +324,41 @@ func TestTokensPage(t *testing.T) {
 		t.Errorf("junk id: %d", res.StatusCode)
 	}
 }
+
+func TestListLeadsStaleAndLimit(t *testing.T) {
+	app, d := newApp(t)
+	s, err := connect(t, listen(t, app), newToken(t, d, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	co := must(t, s, "create_company", map[string]any{"name": "Acme"})["id"]
+	for _, title := range []string{"One", "Two", "Three"} {
+		must(t, s, "create_lead", map[string]any{"title": title, "company_id": co})
+	}
+	stale := func(args map[string]any) map[string]any {
+		args["stale"] = true
+		return must(t, s, "list_leads", args)
+	}
+	if n := len(items(stale(map[string]any{}))); n != 0 {
+		t.Fatalf("new leads are stale: %d", n)
+	}
+	// Two and Three go quiet; Three is quieter. One stays fresh.
+	for title, days := range map[string]int{"Two": 20, "Three": 45} {
+		if _, err := d.DB.Exec(`UPDATE leads SET updated_at = now() - make_interval(days => $2) WHERE title = $1`, title, days); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := items(stale(map[string]any{}))
+	if len(got) != 2 || got[0].(map[string]any)["title"] != "Three" || got[0].(map[string]any)["days_idle"] != float64(45) ||
+		got[0].(map[string]any)["stale"] != true {
+		t.Errorf("stale list: %v", got)
+	}
+	limited := stale(map[string]any{"limit": 1})
+	if len(items(limited)) != 1 || limited["has_more"] != true {
+		t.Errorf("limit 1: %v", limited)
+	}
+	// Without the flag every lead comes back, each with its idle days.
+	if all := items(must(t, s, "list_leads", map[string]any{})); len(all) != 3 || all[0].(map[string]any)["days_idle"] == nil {
+		t.Errorf("all leads: %v", all)
+	}
+}

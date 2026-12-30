@@ -56,11 +56,17 @@ func init() {
 		app.Get("/leads", func(c *fiber.Ctx) error {
 			q, stage := c.Query("q"), c.Query("stage")
 			archived := c.Query("archived") == "1"
-			list, more, err := leads.List(c.UserContext(), d.DB, leads.Filter{Query: q, Stage: stage, Archived: archived})
+			stale, byIdle := c.Query("stale") == "1" && !archived, c.Query("sort") == leads.SortIdle
+			sortBy := ""
+			if byIdle {
+				sortBy = leads.SortIdle
+			}
+			list, more, err := leads.List(c.UserContext(), d.DB,
+				leads.Filter{Query: q, Stage: stage, Archived: archived, StaleOnly: stale, Sort: sortBy})
 			if err != nil {
 				return err
 			}
-			return Render(c, views.Leads(list, stage, q, more, archived))
+			return Render(c, views.Leads(list, stage, q, more, archived, stale, byIdle))
 		})
 
 		app.Get("/leads/new", func(c *fiber.Ctx) error {
