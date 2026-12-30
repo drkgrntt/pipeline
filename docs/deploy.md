@@ -23,6 +23,7 @@ Clone the repo onto the server (or copy it with a `git bundle`), then `cp .env.e
 | `DB_DATABASE` `DB_USERNAME` | `pipeline` |
 | `DB_PASSWORD` | letters and digits |
 | `R2_ACCOUNT_ID` `R2_ACCESS_KEY_ID` `R2_SECRET_ACCESS_KEY` `R2_BUCKET` | from Cloudflare; the bucket is `pipeline` |
+| `BACKUP_HEARTBEAT_URL` | optional. A push-monitor URL (Uptime Kuma style, such as `https://status.example.com/api/push/TOKEN?status=up`). Treat it as a secret |
 
 ## 2. Set up
 
@@ -41,7 +42,7 @@ Address Obfuscation** off (it injects a script the app's security policy blocks)
 
 ## 4. Backups and restore test
 
-Backups run nightly at 03:40. Failures are only logged. The next morning:
+Backups run nightly at 03:40. A failure is logged as an error. If `BACKUP_HEARTBEAT_URL` is set, the app sends one GET to it after each *successful* backup and nothing after a failed or missed one, so set the monitor to alert when no ping arrives for about 26 hours (a dead-man's switch). A ping that fails is logged without the URL. Unset means no ping. The next morning:
 
 1. `docker compose logs web | grep -i backup` shows `database backed up`.
 2. Download the newest `backups/pipeline-*.dump` from R2.

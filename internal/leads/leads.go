@@ -31,7 +31,18 @@ type Lead struct {
 	Stage      string        `json:"stage"`
 	ValueCents *int64        `json:"value_cents"` // nil when not estimated
 	Archived   bool          `json:"archived,omitempty"`
+	// IdleDays is whole days since the lead's last note, stage change or edit.
+	IdleDays int `json:"days_idle"`
 }
+
+// StaleDays is how long an open lead can sit untouched before it counts as stale.
+const StaleDays = 14
+
+// Stale reports whether an open lead has been idle for StaleDays or more.
+func (l Lead) Stale() bool { return Open(l.Stage) && l.IdleDays >= StaleDays }
+
+// Sort orders for Filter.Sort.
+const SortIdle = "idle" // longest idle first
 
 type Input struct {
 	CompanyID, ContactID uuid.NullUUID
@@ -59,16 +70,26 @@ func (in Input) clean() (Input, error) {
 	return in, nil
 }
 
+// lastTouch is when a lead last changed: its own row (edits and stage changes)
+// or its newest note or log entry. The activities lookup uses
+// activities_lead_id_idx.
+const lastTouch = `GREATEST(l.updated_at, COALESCE(la.at, l.updated_at))`
+
 const selectAll = `
 	SELECT l.id, l.company_id, l.contact_id, COALESCE(co.name, ''), COALESCE(c.name, ''),
-	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL
+	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL,
+	       GREATEST(floor(extract(epoch FROM now() - ` + lastTouch + `) / 86400), 0)::int
 	FROM leads l
+	LEFT JOIN LATERAL (
+		SELECT max(GREATEST(a.created_at, a.updated_at)) AS at
+		FROM activities a WHERE a.lead_id = l.id AND a.org_id = l.org_id
+	) la ON true
 	LEFT JOIN companies co ON co.id = l.company_id AND co.org_id = l.org_id
 	LEFT JOIN contacts c ON c.id = l.contact_id AND c.org_id = l.org_id
 	WHERE l.org_id = $1`
 
 func scan(r field.Scanner, l *Lead) error {
-	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived)
+	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived, &l.IdleDays)
 }
 
 func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
@@ -172,17 +193,27 @@ type Filter struct {
 	Stage                string // empty for all
 	CompanyID, ContactID uuid.NullUUID
 	Archived             bool // list the archived ones instead of the active ones
+	// StaleOnly keeps open leads idle for StaleDays or more, longest idle first.
+	StaleOnly bool
+	Sort      string // empty for most recently changed first, or SortIdle
 }
 
-// List returns matching leads, most recently changed first. more means the
-// list was cut.
+// List returns matching leads, most recently changed first unless Sort or
+// StaleOnly says otherwise. more means the list was cut.
 func List(ctx context.Context, db *sql.DB, f Filter) (list []Lead, more bool, err error) {
 	if f.Stage != "" && !slices.Contains(Stages, f.Stage) {
 		return nil, false, errStage
 	}
+	if f.Sort != "" && f.Sort != SortIdle {
+		return nil, false, apperr.Invalid("Sort by idle time or leave it blank.")
+	}
 	org, err := orgctx.From(ctx)
 	if err != nil {
 		return nil, false, err
+	}
+	order := `l.updated_at DESC, l.id`
+	if f.StaleOnly || f.Sort == SortIdle {
+		order = lastTouch + ` ASC, l.id`
 	}
 	list, err = field.Collect(ctx, db, scan, selectAll+`
 		  AND (l.title ILIKE $2 OR co.name ILIKE $2 OR c.name ILIKE $2)
@@ -190,8 +221,10 @@ func List(ctx context.Context, db *sql.DB, f Filter) (list []Lead, more bool, er
 		  AND ($4::uuid IS NULL OR l.company_id = $4)
 		  AND ($5::uuid IS NULL OR l.contact_id = $5)
 		  AND (l.archived_at IS NOT NULL) = $6
-		ORDER BY l.updated_at DESC, l.id LIMIT $7`,
-		org, field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, f.Archived, field.ListLimit+1)
+		  AND (NOT $8 OR (l.stage NOT IN ('won', 'lost') AND `+lastTouch+` <= now() - make_interval(days => $9)))
+		ORDER BY `+order+` LIMIT $7`,
+		org, field.Like(f.Query), f.Stage, f.CompanyID, f.ContactID, f.Archived, field.ListLimit+1,
+		f.StaleOnly, StaleDays)
 	list, more = field.Cap(list)
 	return list, more, err
 }

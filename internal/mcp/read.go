@@ -18,12 +18,13 @@ import (
 type leadView struct {
 	leads.Lead
 	Value string `json:"value,omitempty"`
+	Stale bool   `json:"stale,omitempty"`
 }
 
 func viewLeads(in []leads.Lead) []leadView {
 	out := make([]leadView, len(in))
 	for i, l := range in {
-		out[i] = leadView{Lead: l}
+		out[i] = leadView{Lead: l, Stale: l.Stale()}
 		if l.ValueCents != nil {
 			out[i].Value = money.Format(*l.ValueCents)
 		}
@@ -73,6 +74,8 @@ type searchInput struct {
 type leadSearch struct {
 	Query string `json:"query,omitempty" jsonschema:"part of the title, company or contact name"`
 	Stage string `json:"stage,omitempty" jsonschema:"new, contacted, qualified, proposal, won or lost; blank for all"`
+	Stale bool   `json:"stale,omitempty" jsonschema:"true lists only open leads with no note, stage change or edit for 14 days or more, longest idle first"`
+	Limit int    `json:"limit,omitempty" jsonschema:"most leads to return, up to 50"`
 }
 
 type reminderSearch struct {
@@ -110,9 +113,12 @@ func (t tools) search(ctx context.Context, in searchInput) (any, error) {
 }
 
 func (t tools) listLeads(ctx context.Context, in leadSearch) (any, error) {
-	work, more, err := leads.List(ctx, t.DB, leads.Filter{Query: in.Query, Stage: in.Stage})
+	work, more, err := leads.List(ctx, t.DB, leads.Filter{Query: in.Query, Stage: in.Stage, StaleOnly: in.Stale})
 	if err != nil {
 		return nil, err
+	}
+	if in.Limit > 0 && in.Limit < len(work) {
+		work, more = work[:in.Limit], true
 	}
 	return limit(viewLeads(work), more), nil
 }
@@ -205,7 +211,7 @@ func (t tools) getLead(ctx context.Context, in recordRef) (any, error) {
 
 func (t tools) addReadTools(s *sdk.Server) {
 	add(s, "search", "Find companies, contacts, leads and notes, with their ids.", true, t.search)
-	add(s, "list_leads", "The pipeline: leads by stage, most recently changed first.", true, t.listLeads)
+	add(s, "list_leads", "The pipeline: leads by stage, most recently changed first. Each has days_idle since its last note, stage change or edit; stale=true lists open leads idle 14+ days, longest first.", true, t.listLeads)
 	add(s, "list_reminders", "Follow-up reminders, soonest first.", true, t.listReminders)
 	add(s, "get_company", "One company with its contacts, leads, reminders and history.", true, t.getCompany)
 	add(s, "get_contact", "One contact with their leads, reminders and history.", true, t.getContact)

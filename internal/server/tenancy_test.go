@@ -301,6 +301,15 @@ func TestAnAPITokenIsLimitedToItsOrg(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Both orgs have a stale lead, so the stale list has something to leak.
+	for _, q := range []string{
+		`UPDATE leads SET updated_at = now() - interval '30 days'`,
+		`UPDATE activities SET created_at = now() - interval '30 days', updated_at = now() - interval '30 days'`,
+	} {
+		if _, err := x.d.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	before, refs := x.fingerprint(x.b.org), x.references()
 
 	// Every tool is covered here, so a new tool cannot ship unchecked.
@@ -362,6 +371,8 @@ func TestAnAPITokenIsLimitedToItsOrg(t *testing.T) {
 		{"search", map[string]any{}, "Alpha Co"},
 		{"list_leads", map[string]any{"query": "Bravo"}, ""},
 		{"list_leads", map[string]any{}, "Alpha Deal"},
+		{"list_leads", map[string]any{"stale": true}, "Alpha Deal"},
+		{"list_leads", map[string]any{"stale": true, "limit": 5}, "Alpha Deal"},
 		{"list_reminders", map[string]any{}, "Alpha reminder"},
 	} {
 		out, msg := call(t, s, r.tool, r.args)

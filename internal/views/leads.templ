@@ -1,6 +1,9 @@
 package views
 
 import (
+	"net/url"
+	"strconv"
+
 	"pipeline/internal/field"
 	"pipeline/internal/leads"
 )
@@ -24,6 +27,14 @@ templ LeadList(list []leads.Lead) {
 							if l.Contact != "" {
 								· { l.Contact }
 							}
+							if leads.Open(l.Stage) && !l.Archived {
+								·
+								if l.Stale() {
+									<strong class="stale">Stale: { idle(l.IdleDays) }</strong>
+								} else {
+									{ idle(l.IdleDays) }
+								}
+							}
 						</p>
 					</div>
 					<span class="num">{ dollars(l.ValueCents) }</span>
@@ -31,6 +42,43 @@ templ LeadList(list []leads.Lead) {
 			}
 		</ul>
 	}
+}
+
+func current(on bool) string { return strconv.FormatBool(on) }
+
+// idle says how long a lead has been untouched.
+func idle(days int) string {
+	switch days {
+	case 0:
+		return "active today"
+	case 1:
+		return "idle 1 day"
+	}
+	return "idle " + strconv.Itoa(days) + " days"
+}
+
+// leadsPath is the list address with the filters that should survive a click.
+func leadsPath(query, stage string, archived, stale, byIdle bool) templ.SafeURL {
+	v := url.Values{}
+	if query != "" {
+		v.Set("q", query)
+	}
+	if stage != "" {
+		v.Set("stage", stage)
+	}
+	if archived {
+		v.Set("archived", "1")
+	}
+	if stale {
+		v.Set("stale", "1")
+	}
+	if byIdle {
+		v.Set("sort", leads.SortIdle)
+	}
+	if len(v) == 0 {
+		return "/leads"
+	}
+	return templ.SafeURL("/leads?" + v.Encode())
 }
 
 func inStage(list []leads.Lead, stage string) (out []leads.Lead) {
@@ -43,7 +91,9 @@ func inStage(list []leads.Lead, stage string) (out []leads.Lead) {
 }
 
 // Leads is the pipeline. stage narrows it to one stage.
-templ Leads(list []leads.Lead, stage, query string, more, archived bool) {
+// stale shows only open leads idle for leads.StaleDays or more; byIdle puts the
+// longest idle first inside each stage.
+templ Leads(list []leads.Lead, stage, query string, more, archived, stale, byIdle bool) {
 	@Layout("Leads", "/leads") {
 		@PageHeader("Leads") {
 			if stage != "" {
@@ -53,13 +103,26 @@ templ Leads(list []leads.Lead, stage, query string, more, archived bool) {
 			<a class="button" href="/leads/new">New lead</a>
 		}
 		@SearchBox("/leads", query)
+		if !archived {
+			<nav class="filters" aria-label="Lead filters">
+				<a class="button button-quiet" href={ leadsPath(query, stage, false, false, byIdle) } aria-current={ current(!stale) }>All leads</a>
+				<a class="button button-quiet" href={ leadsPath(query, stage, false, true, byIdle) } aria-current={ current(stale) }>Stale ({ strconv.Itoa(leads.StaleDays) }+ days)</a>
+				if byIdle {
+					<a class="button button-quiet" href={ leadsPath(query, stage, false, stale, false) } aria-current="true">Longest idle first</a>
+				} else {
+					<a class="button button-quiet" href={ leadsPath(query, stage, false, stale, true) }>Sort: longest idle</a>
+				}
+			</nav>
+		}
 		for _, s := range leads.Stages {
 			if (stage == "" && len(inStage(list, s)) > 0) || stage == s {
 				<h2>{ title(s) }</h2>
 				@LeadList(inStage(list, s))
 			}
 		}
-		if len(list) == 0 && stage == "" {
+		if len(list) == 0 && stale {
+			@EmptyState("Nothing is stale. Every open lead has had activity in the last " + strconv.Itoa(leads.StaleDays) + " days.")
+		} else if len(list) == 0 && stage == "" {
 			@EmptyState("No leads to show.")
 		}
 		@Truncated(more)

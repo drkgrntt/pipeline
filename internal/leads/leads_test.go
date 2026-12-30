@@ -1,6 +1,7 @@
 package leads_test
 
 import (
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -208,5 +209,108 @@ func TestDeleteALeadOnlyWhenNothingIsAttached(t *testing.T) {
 		if _, err := leads.Get(ctx, db, id); err != nil {
 			t.Errorf("lead was deleted anyway: %v", err)
 		}
+	}
+}
+
+// backdate moves a lead's own timestamps and its log entries into the past.
+func backdate(t *testing.T, db *sql.DB, lead uuid.UUID, days int) {
+	t.Helper()
+	if _, err := db.Exec(`UPDATE leads SET updated_at = now() - make_interval(days => $2) WHERE id = $1`, lead, days); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE activities SET created_at = now() - make_interval(days => $2),
+		updated_at = now() - make_interval(days => $2) WHERE lead_id = $1`, lead, days); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIdleDaysAndStaleFilter(t *testing.T) {
+	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
+	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
+	mk := func(title, stage string, idle int) uuid.UUID {
+		id := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: title, Stage: stage}))
+		backdate(t, db, id, idle)
+		return id
+	}
+	fresh := mk("Fresh", "new", 2)
+	quiet := mk("Quiet", "contacted", 20)
+	dead := mk("Dead", "qualified", 90)
+	won := mk("Won long ago", "won", 400)
+	noted := mk("Old but noted", "proposal", 60)
+	// A note made today makes an old lead active again.
+	must(activities.AddNote(ctx, db, links.Lead(noted), "Called back"))
+
+	days := func(id uuid.UUID) int { return must(leads.Get(ctx, db, id)).IdleDays }
+	for name, c := range map[string]struct {
+		id   uuid.UUID
+		want int
+	}{
+		"fresh": {fresh, 2}, "quiet": {quiet, 20}, "dead": {dead, 90}, "noted": {noted, 0},
+	} {
+		if got := days(c.id); got != c.want {
+			t.Errorf("%s: %d idle days, want %d", name, got, c.want)
+		}
+	}
+	if l := must(leads.Get(ctx, db, quiet)); !l.Stale() || must(leads.Get(ctx, db, fresh)).Stale() ||
+		must(leads.Get(ctx, db, won)).Stale() || must(leads.Get(ctx, db, noted)).Stale() {
+		t.Error("only open leads idle past the threshold are stale")
+	}
+
+	// An old note counts as activity: the lead itself is older, the note is newer.
+	if _, err := db.Exec(`UPDATE leads SET updated_at = now() - interval '100 days' WHERE id = $1`, dead); err != nil {
+		t.Fatal(err)
+	}
+	must(activities.AddNote(ctx, db, links.Lead(dead), "Emailed"))
+	if _, err := db.Exec(`UPDATE activities SET created_at = now() - interval '30 days', updated_at = now() - interval '30 days' WHERE lead_id = $1`, dead); err != nil {
+		t.Fatal(err)
+	}
+	if got := days(dead); got != 30 {
+		t.Errorf("a 30-day-old note on a 100-day-old lead: %d idle days, want 30", got)
+	}
+
+	stale, _, err := leads.List(ctx, db, leads.Filter{StaleOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, l := range stale {
+		titles = append(titles, l.Title)
+	}
+	// Quiet (20) and Dead (30), longest idle first; won and active leads are out.
+	if len(titles) != 2 || titles[0] != "Dead" || titles[1] != "Quiet" {
+		t.Errorf("stale list: %v", titles)
+	}
+
+	byIdle, _, _ := leads.List(ctx, db, leads.Filter{Sort: leads.SortIdle})
+	if len(byIdle) != 5 || byIdle[0].Title != "Won long ago" || byIdle[4].Title != "Old but noted" {
+		t.Errorf("sorted by idle: %v", byIdle)
+	}
+	if _, _, err := leads.List(ctx, db, leads.Filter{Sort: "title; DROP"}); err == nil {
+		t.Error("unknown sort accepted")
+	}
+}
+
+func TestStageChangeAndEditsResetTheClock(t *testing.T) {
+	db := testutil.NewDB(t)
+	ctx := testutil.OrgContext(t, db)
+	co := must(companies.Create(ctx, db, companies.Input{Name: "Acme"}))
+	id := must(leads.Create(ctx, db, leads.Input{CompanyID: links.ID(co), Title: "Site"}))
+	backdate(t, db, id, 40)
+	if got := must(leads.Get(ctx, db, id)).IdleDays; got != 40 {
+		t.Fatalf("setup: %d", got)
+	}
+	if err := leads.SetStage(ctx, db, id, "contacted"); err != nil {
+		t.Fatal(err)
+	}
+	if got := must(leads.Get(ctx, db, id)).IdleDays; got != 0 {
+		t.Errorf("after a stage change: %d", got)
+	}
+	backdate(t, db, id, 40)
+	if err := leads.Update(ctx, db, id, leads.Input{CompanyID: links.ID(co), Title: "Site v2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := must(leads.Get(ctx, db, id)).IdleDays; got != 0 {
+		t.Errorf("after an edit: %d", got)
 	}
 }
