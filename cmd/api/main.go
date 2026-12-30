@@ -50,6 +50,8 @@ func run() error {
 
 	// Anything but an explicit "local" gets the production settings.
 	d := deps.New(db, os.Getenv("APP_ENV") != "local", loc)
+	d.AccessFormURL = deps.ParseAccessFormURL(os.Getenv("ACCESS_FORM_URL"))
+	d.TurnstileSiteKey = os.Getenv("TURNSTILE_SITE_KEY")
 	// Expired sessions pile up slowly enough that clearing them on start is plenty.
 	if _, err := d.Auth.PruneSessions(ctx, d.Now()); err != nil {
 		return fmt.Errorf("prune sessions: %w", err)

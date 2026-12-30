@@ -140,7 +140,7 @@ func unprotected(t *testing.T, app *fiber.App) (bad []string, checked int) {
 		if r.Path == middleware.MCPPath { // checked below: it takes a token
 			continue
 		}
-		if r.Path == "/login" || r.Path == "/health" || strings.HasPrefix(r.Path, "/static/") {
+		if r.Path == "/login" || r.Path == "/health" || r.Path == "/request-access" || strings.HasPrefix(r.Path, "/static/") {
 			continue
 		}
 		path := param.ReplaceAllString(r.Path, "dummy")

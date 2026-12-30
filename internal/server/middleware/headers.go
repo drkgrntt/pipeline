@@ -33,3 +33,22 @@ func SecurityHeaders(hsts bool) fiber.Handler {
 		return c.Next()
 	}
 }
+
+// RequestAccessPath is the public access-request page. Its form posts to another
+// origin, so it gets its own policy through AllowFormAction.
+const RequestAccessPath = "/request-access"
+
+// AllowFormAction lets the current page post a form to origin as well as this
+// site. Nothing else in the policy changes.
+func AllowFormAction(c *fiber.Ctx, origin string) {
+	c.Set("Content-Security-Policy", strings.Replace(csp, "form-action 'self';", "form-action 'self' "+origin+";", 1))
+}
+
+// AllowTurnstile lets the current page load Cloudflare's human check. Call it
+// after the page's policy is set.
+func AllowTurnstile(c *fiber.Ctx) {
+	const origin = "https://challenges.cloudflare.com"
+	policy := string(c.Response().Header.Peek("Content-Security-Policy"))
+	c.Set("Content-Security-Policy", strings.Replace(policy, "default-src 'self';",
+		"default-src 'self'; script-src 'self' "+origin+"; frame-src "+origin+";", 1))
+}

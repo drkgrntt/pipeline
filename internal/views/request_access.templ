@@ -1,0 +1,30 @@
+package views
+
+// RequestAccess asks for an account. It posts to the external forms service at
+// formURL, which emails the owner. The app stores nothing from it.
+templ RequestAccess(formURL, siteKey string) {
+	@document("Request access") {
+		<main class="page page-narrow">
+			<h1>Request access</h1>
+			<form method="post" action={ formURL } class="form">
+				@FormField("Name", "name", "text", "", templ.Attributes{"required": true, "maxlength": "100", "autocomplete": "name"})
+				@FormField("Email", "email", "email", "", templ.Attributes{"required": true, "maxlength": "254", "autocomplete": "email"})
+				<input type="hidden" name="service" value="pipeline"/>
+				<div class="field">
+					<label for="when">What would you use it for?</label>
+					<textarea id="when" name="when" required maxlength="2000" rows="4"></textarea>
+				</div>
+				<div class="visually-hidden" aria-hidden="true">
+					<label for="website">Leave this empty</label>
+					<input id="website" name="website" type="text" tabindex="-1" autocomplete="off"/>
+				</div>
+				if siteKey != "" {
+					<div class="cf-turnstile" data-sitekey={ siteKey } data-size="flexible"></div>
+					<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+				}
+				<button type="submit">Send request</button>
+			</form>
+			<p><a href="/login">Back to log in</a></p>
+		</main>
+	}
+}

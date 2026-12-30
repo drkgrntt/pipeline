@@ -24,6 +24,8 @@ Clone the repo onto the server (or copy it with a `git bundle`), then `cp .env.e
 | `DB_PASSWORD` | letters and digits |
 | `R2_ACCOUNT_ID` `R2_ACCESS_KEY_ID` `R2_SECRET_ACCESS_KEY` `R2_BUCKET` | from Cloudflare; the bucket is `pipeline` |
 | `BACKUP_HEARTBEAT_URL` | optional. A push-monitor URL (Uptime Kuma style, such as `https://status.example.com/api/push/TOKEN?status=up`). Treat it as a secret |
+| `ACCESS_FORM_URL` | optional. Full https URL of the external forms service that receives access requests (for example `https://forms.example.com/f/pipeline`). Unset turns `/request-access` off |
+| `TURNSTILE_SITE_KEY` | public Turnstile site key for that page. Needed when the forms service checks for a human; without it every request is refused |
 
 ## 2. Set up
 
