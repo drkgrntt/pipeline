@@ -87,12 +87,11 @@ func NewBudget(perPair, perKey int, window time.Duration, now func() time.Time) 
 }
 
 // Take counts an attempt before it is made, so a burst can't slip past the cap.
-// It reports false when this client or the account has none left.
+// It reports false when this client or the account has none left. A client that
+// is already refused doesn't use up the account's allowance.
 func (b *Budget) Take(client, key string) bool {
 	now := b.now()
-	okPair := b.perPair.allow(client+"|"+key, now)
-	okKey := b.perKey.allow(key, now)
-	return okPair && okKey
+	return b.perPair.allow(client+"|"+key, now) && b.perKey.allow(key, now)
 }
 
 // Refund returns an attempt that turned out to be good.
