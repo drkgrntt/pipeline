@@ -8,8 +8,11 @@ import (
 
 type CompanyForm struct{ Name, Website string }
 
-templ SearchBox(action, query string) {
+templ SearchBox(action, query string, keep []kept) {
 	<form class="search" method="get" action={ templ.SafeURL(action) } role="search">
+		for _, k := range keep {
+			<input type="hidden" name={ k.name } value={ k.value }/>
+		}
 		<input type="search" name="q" value={ query } aria-label="Search" placeholder="Search"/>
 		<button type="submit" class="button-quiet">Search</button>
 	</form>
@@ -21,7 +24,7 @@ templ Companies(list []companies.Company, query string, more, archived bool) {
 			@ArchiveToggle("/companies", archived)
 			<a class="button" href="/companies/new">New company</a>
 		}
-		@SearchBox("/companies", query)
+		@SearchBox("/companies", query, keepArchived(archived))
 		if len(list) == 0 {
 			@EmptyState("No companies to show.")
 		} else {
@@ -40,8 +43,8 @@ templ CompanyEdit(heading, action, cancel string, f CompanyForm, message string)
 		@PageHeader(heading)
 		@ErrorMessage(message)
 		<form class="form" method="post" action={ templ.SafeURL(action) }>
-			@FormField("Name", "name", "text", f.Name, templ.Attributes{"required": true, "maxlength": "200"})
-			@FormField("Website", "website", "text", f.Website, templ.Attributes{"maxlength": "200"})
+			@FormField("Name", "name", "text", f.Name, mainField(action))
+			@FormField("Website", "website", "text", f.Website, templ.Attributes{"maxlength": "200", "inputmode": "url", "autocomplete": "off", "autocapitalize": "none"})
 			@FormActions(cancel)
 		</form>
 	}

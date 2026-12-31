@@ -97,12 +97,12 @@ templ Leads(list []leads.Lead, stage, query string, more, archived, stale, byIdl
 	@Layout("Leads", "/leads") {
 		@PageHeader("Leads") {
 			if stage != "" {
-				<a class="button button-quiet" href="/leads">All stages</a>
+				<a class="button button-quiet" href={ leadsPath(query, "", archived, stale, byIdle) }>All stages</a>
 			}
 			@ArchiveToggle("/leads", archived)
 			<a class="button" href="/leads/new">New lead</a>
 		}
-		@SearchBox("/leads", query)
+		@SearchBox("/leads", query, keepLeadFilters(stage, archived, stale, byIdle))
 		if !archived {
 			<nav class="filters" aria-label="Lead filters">
 				<a class="button button-quiet" href={ leadsPath(query, stage, false, false, byIdle) } aria-current={ current(!stale) }>All leads</a>
@@ -145,7 +145,7 @@ templ LeadEdit(heading, action, cancel string, f LeadForm, companies, people []f
 		@PageHeader(heading)
 		@ErrorMessage(message)
 		<form class="form" method="post" action={ templ.SafeURL(action) }>
-			@FormField("Title", "title", "text", f.Title, templ.Attributes{"required": true, "maxlength": "200"})
+			@FormField("Title", "title", "text", f.Title, mainField(action))
 			@Picker("Company", "company_id", companies, f.CompanyID)
 			@Picker("Contact", "contact_id", people, f.ContactID)
 			@StagePicker(f.Stage)

@@ -14,6 +14,9 @@ var Static embed.FS
 // can't keep serving the old one after a deploy.
 var StylesheetURL = versioned("css/app.css")
 
+// ScriptURL is the same for the app's script.
+var ScriptURL = versioned("js/app.js")
+
 func versioned(name string) string {
 	b, err := Static.ReadFile("static/" + name)
 	if err != nil {

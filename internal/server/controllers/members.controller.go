@@ -18,7 +18,7 @@ func init() {
 		app.Use("/members", middleware.RequireOwner(d))
 
 		page := func(c *fiber.Ctx, message string) (err error) {
-			data := views.MembersData{Org: middleware.OrgID(c), Self: middleware.UserID(c), Error: message, Location: d.Location}
+			data := views.MembersData{Org: middleware.OrgID(c), Self: middleware.UserID(c), Error: message, Location: d.Zone(c)}
 			if data.Members, err = d.Auth.Members(c.UserContext(), data.Org); err != nil {
 				return err
 			}

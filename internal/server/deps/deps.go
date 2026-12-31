@@ -9,17 +9,18 @@ import (
 	"time"
 
 	"pipeline/internal/auth"
-	"pipeline/internal/dates"
 	"pipeline/internal/desk"
 )
 
 // Deps is shared by every controller. Use Now instead of time.Now so tests can
 // control the clock.
 type Deps struct {
-	DB            *sql.DB
-	Auth          *auth.Service
-	Now           func() time.Time
-	Location      *time.Location // decides what "today" means
+	DB   *sql.DB
+	Auth *auth.Service
+	Now  func() time.Time
+	// Location is the configured zone: what MCP and jobs use, and the fallback
+	// for a browser that sends none. Web handlers use Zone and Today.
+	Location      *time.Location
 	SecureCookies bool
 	// AccessFormURL is the request-access form's URL. Empty means the page is off.
 	AccessFormURL string
@@ -28,9 +29,6 @@ type Deps struct {
 	TurnstileSiteKey string
 	Desk             *desk.Link // nil hides the Feedback link
 }
-
-// Today is the current date where the user is.
-func (d Deps) Today() dates.Date { return dates.Today(d.Now(), d.Location) }
 
 // New wires the standard dependencies with the real clock.
 func New(db *sql.DB, secureCookies bool, loc *time.Location) Deps {

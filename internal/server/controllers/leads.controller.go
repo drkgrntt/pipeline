@@ -1,9 +1,11 @@
 package controllers
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
 	"pipeline/internal/apperr"
 	"pipeline/internal/companies"
@@ -50,6 +52,20 @@ func init() {
 			if err != nil {
 				return err
 			}
+			orgs, err = keepSelected(orgs, f.CompanyID, func(id uuid.UUID) (string, error) {
+				r, err := companies.Get(c.UserContext(), d.DB, id)
+				return r.Name, err
+			})
+			if err != nil {
+				return err
+			}
+			people, err = keepSelected(people, f.ContactID, func(id uuid.UUID) (string, error) {
+				r, err := contacts.Get(c.UserContext(), d.DB, id)
+				return r.Name, err
+			})
+			if err != nil {
+				return err
+			}
 			return Render(c, views.LeadEdit(heading, action, cancel, f, orgs, people, msg))
 		}
 
@@ -69,9 +85,31 @@ func init() {
 			return Render(c, views.Leads(list, stage, q, more, archived, stale, byIdle))
 		})
 
+		// create renders the new-lead form. The record it was opened from stays in
+		// the address, so Cancel returns there even after a rejected save.
+		create := func(c *fiber.Ctx, f views.LeadForm, msg string) error {
+			action, cancel := "/leads", "/leads"
+			if id, ok := parent(c, "contact_id"); ok {
+				action, cancel = "/leads?contact_id="+id.String(), links.Contact(id).Path()
+			} else if id, ok := parent(c, "company_id"); ok {
+				action, cancel = "/leads?company_id="+id.String(), links.Company(id).Path()
+			}
+			return edit(c, "New lead", action, cancel, f, msg)
+		}
+
 		app.Get("/leads/new", func(c *fiber.Ctx) error {
-			return edit(c, "New lead", "/leads", "/leads",
-				views.LeadForm{CompanyID: c.Query("company_id"), ContactID: c.Query("contact_id"), Stage: leads.Stages[0]}, "")
+			f := views.LeadForm{CompanyID: c.Query("company_id"), ContactID: c.Query("contact_id"), Stage: leads.Stages[0]}
+			// Show the company that saving would take from the contact.
+			if id, ok := parent(c, "contact_id"); ok && f.CompanyID == "" {
+				person, err := contacts.Get(c.UserContext(), d.DB, id)
+				if err != nil && !errors.Is(err, apperr.ErrNotFound) {
+					return err
+				}
+				if person.CompanyID.Valid {
+					f.CompanyID = person.CompanyID.UUID.String()
+				}
+			}
+			return create(c, f, "")
 		})
 
 		app.Post("/leads", func(c *fiber.Ctx) error {
@@ -83,7 +121,7 @@ func init() {
 				path, err = links.Lead(id).Path(), createErr
 			}
 			if err != nil {
-				return fail(c, err, func(msg string) error { return edit(c, "New lead", "/leads", "/leads", f, msg) })
+				return fail(c, err, func(msg string) error { return create(c, f, msg) })
 			}
 			return seeOther(c, path)
 		})

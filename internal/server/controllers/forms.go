@@ -1,11 +1,15 @@
 package controllers
 
 import (
+	"errors"
+	"slices"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 
 	"pipeline/internal/activities"
 	"pipeline/internal/apperr"
+	"pipeline/internal/field"
 	"pipeline/internal/links"
 	"pipeline/internal/reminders"
 	"pipeline/internal/views"
@@ -21,6 +25,28 @@ func optionalID(s string) (uuid.NullUUID, error) {
 		return uuid.NullUUID{}, apperr.Invalid("Pick an entry from the list.")
 	}
 	return links.ID(id), nil
+}
+
+// parent reads the record a create form was opened from. Anything that is not
+// an id counts as none.
+func parent(c *fiber.Ctx, name string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Query(name))
+	return id, err == nil
+}
+
+// keepSelected adds the record a form already points at when the picker leaves
+// it out because it is archived; otherwise saving would drop the link. name is
+// scoped to the org, so another org's id stays unknown.
+func keepSelected(options []field.Option, selected string, name func(uuid.UUID) (string, error)) ([]field.Option, error) {
+	id, err := uuid.Parse(selected)
+	if err != nil || slices.ContainsFunc(options, func(o field.Option) bool { return o.ID == id }) {
+		return options, nil
+	}
+	n, err := name(id)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return options, nil
+	}
+	return append(options, field.Option{ID: id, Name: n + " (archived)"}), err
 }
 
 // formRef reads which record a new note or reminder is attached to.
@@ -49,7 +75,7 @@ func seeOther(c *fiber.Ctx, path string) error { return c.Redirect(path, fiber.S
 
 // related loads what a record's page shows below its details.
 func related(c *fiber.Ctx, d Deps, ref links.Ref) (r views.Related, err error) {
-	r = views.Related{Ref: ref, Today: d.Today(), Location: d.Location}
+	r = views.Related{Ref: ref, Today: d.Today(c), Location: d.Zone(c)}
 	if r.Reminders, r.MoreReminders, err = reminders.List(c.UserContext(), d.DB, ref, false); err != nil {
 		return r, err
 	}

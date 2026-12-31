@@ -11,7 +11,7 @@ func TestPWAFilesAreServedSignedOut(t *testing.T) {
 	app, _ := newApp(t)
 
 	_, page := do(t, app, "GET", "/login", opts{})
-	for _, want := range []string{`href="/static/manifest.json"`, `rel="apple-touch-icon"`, `src="/static/js/app.js"`} {
+	for _, want := range []string{`href="/static/manifest.json"`, `rel="apple-touch-icon"`, `src="/static/js/app.js?v=`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page is missing %s", want)
 		}

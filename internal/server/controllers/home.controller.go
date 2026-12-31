@@ -14,7 +14,7 @@ import (
 func init() {
 	Register(func(app fiber.Router, d Deps) {
 		app.Get("/", func(c *fiber.Ctx) error {
-			today := d.Today()
+			today := d.Today(c)
 			due, _, err := reminders.List(c.UserContext(), d.DB, links.Ref{}, false)
 			if err != nil {
 				return err
