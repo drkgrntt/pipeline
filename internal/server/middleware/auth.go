@@ -26,7 +26,7 @@ const (
 // public is every path reachable without a session. RequireAuth runs for all
 // routes, so a new route is protected unless it is added here.
 func public(path string) bool {
-	return path == "/login" || path == "/health" || path == MCPPath || strings.HasPrefix(path, "/static/")
+	return path == "/login" || path == "/health" || path == RequestAccessPath || path == MCPPath || strings.HasPrefix(path, "/static/")
 }
 
 // RequireAuth loads the session, rotating it about once a day.

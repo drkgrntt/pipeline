@@ -10,7 +10,7 @@ A small multi-tenant CRM for freelance and agency work: contacts, leads, follow-
 
 ## Rules that always apply
 
-- Accounts and orgs are made by command (`createorg`, `createuser`); there is no signup. Every route requires auth (`/mcp` takes an API token, which belongs to one org). A person can be in several orgs and switches from the top bar. Roles are `owner` and `member`.
+- Accounts and orgs are made by command (`createorg`, `createuser`); there is no signup. Every route requires auth, except `/login`, `/health`, `/static/`, and `GET /request-access`, which is public and 404s unless `ACCESS_FORM_URL` is set (it posts to an external forms service, and the app stores nothing from it). `/mcp` takes an API token, which belongs to one org. A person can be in several orgs and switches from the top bar. Roles are `owner` and `member`.
 - SQL and business rules live in `internal/<domain>`, not in handlers or MCP tools.
 - Never commit `.env` or real contact data. Test data is made up.
 - Don't add features or dependencies outside the plan without asking.
