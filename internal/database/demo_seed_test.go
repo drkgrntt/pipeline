@@ -101,5 +101,12 @@ func TestDemoSeedResetsOnlyTheDemoAccount(t *testing.T) {
 			t.Errorf("%s: the demo has none", what)
 		}
 	}
+
+	// The login is shared, so a reset puts its role back.
+	exec(`UPDATE memberships SET role = 'owner' WHERE org_id = 'de300000-0000-4000-8000-000000000001'`)
+	exec(string(script))
+	if n := number(`SELECT count(*) FROM memberships WHERE org_id = $1 AND role <> 'member'`, demo); n != 0 {
+		t.Errorf("%d demo memberships kept a raised role through a reset", n)
+	}
 	checkNeighbor()
 }

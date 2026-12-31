@@ -24,6 +24,21 @@ echo "$(date '+%F %T') demo reset: $PWD"
 if [ "${1:-}" = install ]; then
     job="$PWD/scripts/demo-reset.sh"
     line="15 3 * * * $job >> $HOME/demo-reset-$(basename "$PWD").log 2>&1"
-    { crontab -l 2>/dev/null | grep -vF "$job" || true; echo "$line"; } | crontab -
+    # Only "no crontab for" means there is nothing to keep. Any other failure to
+    # list must not replace the crontab with this one line.
+    errors="$(mktemp)"
+    if ! current="$(LC_ALL=C crontab -l 2>"$errors")"; then
+        if ! grep -q "no crontab for" "$errors"; then
+            echo "Could not read your crontab, so it was left alone: $(cat "$errors")" >&2
+            rm -f "$errors"
+            exit 1
+        fi
+        current=
+    fi
+    rm -f "$errors"
+    {
+        if [ -n "$current" ]; then printf '%s\n' "$current" | grep -vF "$job" || true; fi
+        echo "$line"
+    } | crontab -
     echo "Added to crontab: $line"
 fi

@@ -11,7 +11,7 @@ INSERT INTO users (id, email, password_hash)
     ON CONFLICT (id) DO NOTHING;
 INSERT INTO memberships (user_id, org_id, role)
     VALUES ('de300000-0000-4000-8000-000000000002', 'de300000-0000-4000-8000-000000000001', 'member')
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (user_id, org_id) DO UPDATE SET role = 'member';
 -- A second made-up person, so the demo shows who did what. Nobody can log in as
 -- them: '!' is not a password hash.
 INSERT INTO users (id, email, password_hash)
@@ -19,7 +19,7 @@ INSERT INTO users (id, email, password_hash)
     ON CONFLICT (id) DO NOTHING;
 INSERT INTO memberships (user_id, org_id, role)
     VALUES ('de300000-0000-4000-8000-000000000003', 'de300000-0000-4000-8000-000000000001', 'member')
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (user_id, org_id) DO UPDATE SET role = 'member';
 
 CREATE TEMP TABLE demo ON COMMIT DROP AS
     SELECT 'de300000-0000-4000-8000-000000000001'::uuid AS org,

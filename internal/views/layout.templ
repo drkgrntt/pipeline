@@ -1,12 +1,14 @@
 package views
 
 import (
+	"pipeline/internal/auth"
 	"pipeline/internal/theme"
 	"pipeline/internal/orgctx"
 	"pipeline/web"
 )
 
-// FeedbackOn shows the Feedback link. Set once, when the app is built.
+// FeedbackOn shows the Feedback link, to everyone but the shared demo account.
+// Set once, when the app is built.
 var FeedbackOn bool
 
 type navItem struct{ Path, Label string }
@@ -124,7 +126,7 @@ templ Layout(title, active string) {
 		<main class="page">
 			{ children... }
 		</main>
-		if FeedbackOn {
+		if FeedbackOn && orgctx.User(ctx).UUID != auth.DemoUserID {
 			<footer class="footer"><a href="/feedback" target="_blank" rel="noopener">Feedback</a></footer>
 		}
 	}

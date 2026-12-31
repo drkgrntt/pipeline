@@ -5,6 +5,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"pipeline/internal/auth"
 	"pipeline/internal/server/middleware"
 )
 
@@ -13,7 +14,8 @@ func init() {
 		// Behind the session like every route: the email comes from the signed-in
 		// user, never from the request.
 		app.Get("/feedback", func(c *fiber.Ctx) error {
-			if d.Desk == nil {
+			// The demo login is shared with strangers, so it gets no way into desk.
+			if d.Desk == nil || middleware.UserID(c) == auth.DemoUserID {
 				return fiber.ErrNotFound
 			}
 			email, err := d.Auth.Email(c.UserContext(), middleware.UserID(c))

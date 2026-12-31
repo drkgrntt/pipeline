@@ -51,6 +51,7 @@ func TestRequestAccessSetRendersForm(t *testing.T) {
 		`name="when"`, `maxlength="2000"`,
 		`name="website"`, `tabindex="-1"`, `autocomplete="off"`,
 		`class="visually-hidden"`, `aria-hidden="true"`,
+		"Message or notes",
 		"Send request",
 		`href="/login"`,
 	} {
