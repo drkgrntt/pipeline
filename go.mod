@@ -9,13 +9,13 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
-	github.com/drkgrntt/appkit v0.2.0
+	github.com/drkgrntt/appkit v0.3.0
 	github.com/gofiber/fiber/v2 v2.52.16
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	golang.org/x/crypto v0.62.0
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/term v0.49.0
 )
 
