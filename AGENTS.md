@@ -18,6 +18,8 @@ A small multi-tenant CRM for freelance and agency work: contacts, leads, follow-
 
 ## Tenancy rules
 
+`internal/apperr`, `internal/orgctx`, `internal/database` and the SQL lint are thin wrappers over `github.com/drkgrntt/appkit`; change shared behavior there.
+
 Docs do not prevent mistakes, tests do. These are enforced by `internal/database/tenancy_test.go`, `sqllint_test.go` and `internal/server/tenancy_test.go`. If a rule and a test disagree, change the test only with the owner's say-so. Design and history: `docs/multi-tenant-plan.md`.
 
 Docs do not prevent mistakes, tests do. These rules are enforced by the lint and
