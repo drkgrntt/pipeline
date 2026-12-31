@@ -1,6 +1,7 @@
 package views
 
 import (
+	"pipeline/internal/theme"
 	"pipeline/internal/orgctx"
 	"pipeline/web"
 )
@@ -17,14 +18,17 @@ var navItems = []navItem{
 	{"/companies", "Companies"},
 	{"/reminders", "Reminders"},
 	{"/search", "Search"},
-	{"/tokens", "Tokens"},
-	{"/members", "Members"},
 }
 
 // document is the shell shared by signed-in pages and the login page.
 templ document(title string) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html
+		lang="en"
+		if theme.From(ctx) != "" {
+			data-theme={ theme.From(ctx) }
+		}
+	>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -36,8 +40,15 @@ templ document(title string) {
 			<link rel="manifest" href="/static/manifest.json"/>
 			<link rel="apple-touch-icon" href={ web.TouchIconURL }/>
 			<link rel="icon" href={ web.IconURL }/>
-			<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"/>
-			<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e1e22"/>
+			switch theme.From(ctx) {
+				case "light":
+					<meta name="theme-color" content="#ffffff"/>
+				case "dark":
+					<meta name="theme-color" content="#1e1e22"/>
+				default:
+					<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"/>
+					<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e1e22"/>
+			}
 			<script src={ web.ScriptURL } defer></script>
 			<script src="/static/js/htmx.min.js" defer></script>
 		</head>
@@ -49,16 +60,11 @@ templ document(title string) {
 
 templ navLinks(active string) {
 	for _, item := range navItems {
-		if (item.Path == "/tokens" || item.Path == "/members") && !orgctx.IsOwner(ctx) {
-			// Only an owner manages tokens and members, so a member isn't shown the links.
-		} else if item.Path == active {
+		if item.Path == active {
 			<a href={ templ.SafeURL(item.Path) } aria-current="page">{ item.Label }</a>
 		} else {
 			<a href={ templ.SafeURL(item.Path) }>{ item.Label }</a>
 		}
-	}
-	if FeedbackOn {
-		<a href="/feedback" target="_blank" rel="noopener">Feedback</a>
 	}
 }
 
@@ -68,12 +74,13 @@ templ logout() {
 	</form>
 }
 
-// accountLink sits with Log out, apart from the sections.
-templ accountLink(active string) {
-	if active == "/account" {
-		<a href="/account" aria-current="page">Account</a>
+// settingsLink sits apart from the sections. It holds the account, tokens,
+// members and theme pages.
+templ settingsLink(active string) {
+	if active == "/settings" || active == "/account" || active == "/tokens" || active == "/members" {
+		<a href="/settings" aria-current="page">Settings</a>
 	} else {
-		<a href="/account">Account</a>
+		<a href="/settings">Settings</a>
 	}
 }
 
@@ -103,21 +110,22 @@ templ Layout(title, active string) {
 			</nav>
 			<div class="account wide-only">
 				@orgMenu()
-				@accountLink(active)
-				@logout()
+				@settingsLink(active)
 			</div>
 			<details class="menu">
 				<summary aria-label="Menu"><span class="menu-icon"></span></summary>
 				<nav class="menu-panel" aria-label="Main">
 					@navLinks(active)
 					@orgMenu()
-					@accountLink(active)
-					@logout()
+					@settingsLink(active)
 				</nav>
 			</details>
 		</header>
 		<main class="page">
 			{ children... }
 		</main>
+		if FeedbackOn {
+			<footer class="footer"><a href="/feedback" target="_blank" rel="noopener">Feedback</a></footer>
+		}
 	}
 }

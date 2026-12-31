@@ -93,15 +93,15 @@ func TestOwnerSeesThisOrgsMembersAndTheCommandToAddMore(t *testing.T) {
 	if strings.Contains(body, "bob@b.co") {
 		t.Error("the list shows a member of another org")
 	}
-	if !strings.Contains(x.web.get("/"), `href="/members"`) {
+	if !strings.Contains(x.web.get("/settings"), `href="/members"`) {
 		t.Error("an owner is not shown the members link")
 	}
 }
 
 func TestOnlyAnOwnerManagesMembers(t *testing.T) {
 	x := newTeam(t)
-	if code, body := x.as(x.carolCookie, "GET", "/", nil); code != 200 || strings.Contains(body, `href="/members"`) {
-		t.Errorf("a member's home page: %d, shows the members link: %v", code, strings.Contains(body, `href="/members"`))
+	if code, body := x.as(x.carolCookie, "GET", "/settings", nil); code != 200 || strings.Contains(body, `href="/members"`) {
+		t.Errorf("a member's settings page: %d, shows the members link: %v", code, strings.Contains(body, `href="/members"`))
 	}
 	for _, r := range []struct {
 		method, path string

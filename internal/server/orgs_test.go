@@ -159,7 +159,8 @@ func TestOnlyAnOwnerManagesTokens(t *testing.T) {
 		res, _ := do(t, x.web.app, method, path, opts{cookie: x.web.cookie, form: form})
 		return res.StatusCode
 	}
-	if body := x.web.get("/", "Alpha"); !strings.Contains(body, `href="/tokens"`) {
+	x.web.get("/", "Alpha") // working in org A
+	if body := x.web.get("/settings"); !strings.Contains(body, `href="/tokens"`) {
 		t.Error("an owner is not shown the tokens link")
 	}
 	if got := status("GET", "/tokens", nil); got != 200 {
@@ -170,7 +171,7 @@ func TestOnlyAnOwnerManagesTokens(t *testing.T) {
 	if _, err := x.d.DB.Exec(`UPDATE memberships SET role = 'member' WHERE user_id = $1 AND org_id = $2`, alice, x.a.org); err != nil {
 		t.Fatal(err)
 	}
-	if body := x.web.get("/"); strings.Contains(body, `href="/tokens"`) {
+	if body := x.web.get("/settings"); strings.Contains(body, `href="/tokens"`) {
 		t.Error("a member is shown the tokens link")
 	}
 	before := x.fingerprint(x.a.org)
