@@ -6,7 +6,10 @@ import (
 	"pipeline/internal/leads"
 )
 
-type CompanyForm struct{ Name, Website string }
+type CompanyForm struct {
+	Name, Website string
+	DoNotContact  bool
+}
 
 templ SearchBox(action, query string, keep []kept) {
 	<form class="search" method="get" action={ templ.SafeURL(action) } role="search">
@@ -30,7 +33,12 @@ templ Companies(list []companies.Company, query string, more, archived bool) {
 		} else {
 			<ul class="link-list">
 				for _, c := range list {
-					<li><a href={ link("companies", c.ID) }>{ c.Name }</a></li>
+					<li>
+						<a href={ link("companies", c.ID) }>
+							{ c.Name }
+							@DoNotContactTag(c.DoNotContact)
+						</a>
+					</li>
 				}
 			</ul>
 		}
@@ -45,6 +53,7 @@ templ CompanyEdit(heading, action, cancel string, f CompanyForm, message string)
 		<form class="form" method="post" action={ templ.SafeURL(action) }>
 			@FormField("Name", "name", "text", f.Name, mainField(action))
 			@FormField("Website", "website", "text", f.Website, templ.Attributes{"maxlength": "200", "inputmode": "url", "autocomplete": "off", "autocapitalize": "none"})
+			@DoNotContactBox(f.DoNotContact)
 			@FormActions(cancel)
 		</form>
 	}
@@ -59,6 +68,11 @@ templ CompanyShow(c companies.Company, people []contacts.Contact, work []leads.L
 		}
 		@ArchivedNotice("companies", c.ID, c.Archived)
 		@ErrorMessage(r.Message)
+		if c.DoNotContact {
+			<p>
+				@DoNotContactTag(true)
+			</p>
+		}
 		if isWeb(c.Website) {
 			<p><a href={ templ.URL(c.Website) } rel="noreferrer">{ c.Website }</a></p>
 		} else if c.Website != "" {
@@ -70,7 +84,12 @@ templ CompanyShow(c companies.Company, people []contacts.Contact, work []leads.L
 		} else {
 			<ul class="link-list">
 				for _, p := range people {
-					<li><a href={ link("contacts", p.ID) }>{ p.Name }</a></li>
+					<li>
+						<a href={ link("contacts", p.ID) }>
+							{ p.Name }
+							@DoNotContactTag(p.DoNotContact)
+						</a>
+					</li>
 				}
 			</ul>
 		}

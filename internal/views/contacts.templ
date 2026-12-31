@@ -6,7 +6,10 @@ import (
 	"pipeline/internal/leads"
 )
 
-type ContactForm struct{ CompanyID, Name, Email, Phone string }
+type ContactForm struct {
+	CompanyID, Name, Email, Phone string
+	DoNotContact                  bool
+}
 
 templ Contacts(list []contacts.Contact, query string, more, archived bool) {
 	@Layout("Contacts", "/contacts") {
@@ -23,6 +26,7 @@ templ Contacts(list []contacts.Contact, query string, more, archived bool) {
 					<li class="item">
 						<div class="item-body">
 							<a href={ link("contacts", c.ID) }>{ c.Name }</a>
+							@DoNotContactTag(c.Flagged())
 							<p class="muted">
 								{ c.Company }
 								if c.Email != "" {
@@ -47,6 +51,7 @@ templ ContactEdit(heading, action, cancel string, f ContactForm, companies []fie
 			@Picker("Company", "company_id", companies, f.CompanyID)
 			@FormField("Email", "email", "email", f.Email, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
 			@FormField("Phone", "phone", "tel", f.Phone, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
+			@DoNotContactBox(f.DoNotContact)
 			@FormActions(cancel)
 		</form>
 	}
@@ -60,6 +65,14 @@ templ ContactShow(c contacts.Contact, work []leads.Lead, r Related) {
 		}
 		@ArchivedNotice("contacts", c.ID, c.Archived)
 		@ErrorMessage(r.Message)
+		if c.Flagged() {
+			<p>
+				@DoNotContactTag(true)
+				if !c.DoNotContact {
+					Their company is marked.
+				}
+			</p>
+		}
 		<dl class="details">
 			if c.CompanyID.Valid {
 				<dt>Company</dt>

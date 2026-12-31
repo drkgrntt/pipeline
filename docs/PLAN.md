@@ -33,8 +33,8 @@ All tables get `id uuid`, `created_at`, `updated_at`.
 |---|---|
 | `users` | email, password_hash |
 | `sessions` | user_id, token_hash, previous_token_hash, expires_at |
-| `companies` | name, website, ledger_client_id |
-| `contacts` | company_id (optional), name, email, phone, ledger_client_id |
+| `companies` | name, website, ledger_client_id, do_not_contact |
+| `contacts` | company_id (optional), name, email, phone, ledger_client_id, do_not_contact |
 | `leads` | company_id, contact_id (at least one), title, stage, value_cents |
 | `reminders` | lead_id, contact_id, company_id (all optional), due_on, note, done_at |
 | `activities` | lead_id, contact_id, company_id (at least one), kind (`note`, `stage_change`), body |

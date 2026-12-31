@@ -38,3 +38,16 @@ templ TableWrap() {
 		</table>
 	</div>
 }
+
+// DoNotContactTag marks a record that must not be contacted.
+templ DoNotContactTag(marked bool) {
+	if marked {
+		<strong class="overdue">Do not contact</strong>
+	}
+}
+
+templ DoNotContactBox(marked bool) {
+	<div class="field">
+		<label><input type="checkbox" name="do_not_contact" value="1" checked?={ marked }/> Do not contact</label>
+	</div>
+}

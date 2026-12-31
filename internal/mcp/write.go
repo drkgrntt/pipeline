@@ -24,6 +24,8 @@ type companyInput struct {
 	ID      string  `json:"id,omitempty" jsonschema:"required to update"`
 	Name    *string `json:"name,omitempty"`
 	Website *string `json:"website,omitempty"`
+
+	DoNotContact *bool `json:"do_not_contact,omitempty" jsonschema:"true marks it do not contact; only the web app can clear the mark"`
 }
 
 type contactInput struct {
@@ -32,6 +34,8 @@ type contactInput struct {
 	CompanyID *string `json:"company_id,omitempty"`
 	Email     *string `json:"email,omitempty"`
 	Phone     *string `json:"phone,omitempty"`
+
+	DoNotContact *bool `json:"do_not_contact,omitempty" jsonschema:"true marks them do not contact; only the web app can clear the mark"`
 }
 
 type leadInput struct {
@@ -111,10 +115,27 @@ func setID(label string, dst *uuid.NullUUID, v *string) (err error) {
 	return err
 }
 
+// mark is the only way these tools touch do_not_contact: they can set it, never
+// clear it, so outside text cannot talk a model into unflagging someone. Asking
+// to clear a mark is an error, so the model doesn't report it as done.
+func mark(v *bool, marked bool) (*bool, error) {
+	switch {
+	case v != nil && *v:
+		return v, nil
+	case v != nil && marked:
+		return nil, apperr.Invalid("do_not_contact can only be cleared in the web app.")
+	}
+	return nil, nil
+}
+
 func (t tools) createCompany(ctx context.Context, in companyInput) (any, error) {
 	var c companies.Input
 	set(&c.Name, in.Name)
 	set(&c.Website, in.Website)
+	var err error
+	if c.DoNotContact, err = mark(in.DoNotContact, false); err != nil {
+		return nil, err
+	}
 	v, err := companies.Create(ctx, t.DB, c)
 	return created{v}, err
 }
@@ -131,6 +152,9 @@ func (t tools) updateCompany(ctx context.Context, in companyInput) (any, error) 
 	c := companies.Input{Name: old.Name, Website: old.Website}
 	set(&c.Name, in.Name)
 	set(&c.Website, in.Website)
+	if c.DoNotContact, err = mark(in.DoNotContact, old.DoNotContact); err != nil {
+		return nil, err
+	}
 	return created{v}, companies.Update(ctx, t.DB, v, c)
 }
 
@@ -145,6 +169,9 @@ func (t tools) saveContact(in contactInput, c contacts.Input) (contacts.Input, e
 func (t tools) createContact(ctx context.Context, in contactInput) (any, error) {
 	c, err := t.saveContact(in, contacts.Input{})
 	if err != nil {
+		return nil, err
+	}
+	if c.DoNotContact, err = mark(in.DoNotContact, false); err != nil {
 		return nil, err
 	}
 	v, err := contacts.Create(ctx, t.DB, c)
@@ -162,6 +189,9 @@ func (t tools) updateContact(ctx context.Context, in contactInput) (any, error) 
 	}
 	c, err := t.saveContact(in, contacts.Input{CompanyID: old.CompanyID, Name: old.Name, Email: old.Email, Phone: old.Phone})
 	if err != nil {
+		return nil, err
+	}
+	if c.DoNotContact, err = mark(in.DoNotContact, old.DoNotContact); err != nil {
 		return nil, err
 	}
 	return created{v}, contacts.Update(ctx, t.DB, v, c)

@@ -12,7 +12,16 @@ import (
 )
 
 func companyForm(c *fiber.Ctx) views.CompanyForm {
-	return views.CompanyForm{Name: c.FormValue("name"), Website: c.FormValue("website")}
+	return views.CompanyForm{
+		Name: c.FormValue("name"), Website: c.FormValue("website"),
+		DoNotContact: c.FormValue("do_not_contact") != "",
+	}
+}
+
+// companyInput always says whether the box is ticked: the web is where a mark is
+// cleared.
+func companyInput(f views.CompanyForm) companies.Input {
+	return companies.Input{Name: f.Name, Website: f.Website, DoNotContact: &f.DoNotContact}
 }
 
 func init() {
@@ -38,7 +47,7 @@ func init() {
 
 		app.Post("/companies", func(c *fiber.Ctx) error {
 			f := companyForm(c)
-			id, err := companies.Create(c.UserContext(), d.DB, companies.Input(f))
+			id, err := companies.Create(c.UserContext(), d.DB, companyInput(f))
 			if err != nil {
 				return fail(c, err, func(msg string) error {
 					return Render(c, views.CompanyEdit("New company", "/companies", "/companies", f, msg))
@@ -83,7 +92,7 @@ func init() {
 			}
 			path := links.Company(company.ID).Path()
 			return Render(c, views.CompanyEdit("Edit company", path, path,
-				views.CompanyForm{Name: company.Name, Website: company.Website}, ""))
+				views.CompanyForm{Name: company.Name, Website: company.Website, DoNotContact: company.DoNotContact}, ""))
 		})
 
 		app.Post("/companies/:id", func(c *fiber.Ctx) error {
@@ -92,7 +101,7 @@ func init() {
 				return err
 			}
 			path, f := links.Company(id).Path(), companyForm(c)
-			if err := companies.Update(c.UserContext(), d.DB, id, companies.Input(f)); err != nil {
+			if err := companies.Update(c.UserContext(), d.DB, id, companyInput(f)); err != nil {
 				return fail(c, err, func(msg string) error {
 					return Render(c, views.CompanyEdit("Edit company", path, path, f, msg))
 				})

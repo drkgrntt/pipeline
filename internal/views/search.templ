@@ -45,7 +45,12 @@ templ Search(query string, r Results) {
 					<h2>Companies</h2>
 					<ul class="link-list">
 						for _, c := range r.Companies {
-							<li><a href={ link("companies", c.ID) }>{ c.Name }</a></li>
+							<li>
+								<a href={ link("companies", c.ID) }>
+									{ c.Name }
+									@DoNotContactTag(c.DoNotContact)
+								</a>
+							</li>
 						}
 					</ul>
 				}
@@ -53,7 +58,12 @@ templ Search(query string, r Results) {
 					<h2>Contacts</h2>
 					<ul class="link-list">
 						for _, c := range r.Contacts {
-							<li><a href={ link("contacts", c.ID) }>{ c.Name + " " + c.Email }</a></li>
+							<li>
+								<a href={ link("contacts", c.ID) }>
+									{ c.Name + " " + c.Email }
+									@DoNotContactTag(c.Flagged())
+								</a>
+							</li>
 						}
 					</ul>
 				}

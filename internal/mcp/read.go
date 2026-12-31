@@ -39,12 +39,14 @@ type reminderView struct {
 	Done    bool   `json:"done"`
 	Subject string `json:"about,omitempty"`
 	Path    string `json:"record,omitempty"`
+
+	DoNotContact bool `json:"do_not_contact,omitempty"`
 }
 
 func viewReminders(in []reminders.Reminder) []reminderView {
 	out := make([]reminderView, len(in))
 	for i, r := range in {
-		out[i] = reminderView{r.ID.String(), r.DueOn.String(), r.Note, r.DoneAt != nil, r.Subject, r.Ref.Path()}
+		out[i] = reminderView{r.ID.String(), r.DueOn.String(), r.Note, r.DoneAt != nil, r.Subject, r.Ref.Path(), r.DoNotContact}
 	}
 	return out
 }

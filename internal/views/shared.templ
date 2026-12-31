@@ -67,6 +67,7 @@ templ ReminderList(list []reminders.Reminder, today dates.Date, from string) {
 							}
 							· <a href={ editReminder(r.ID, from) }>Edit</a>
 						</p>
+						@DoNotContactTag(r.DoNotContact)
 					</div>
 					if r.DoneAt == nil {
 						<form method="post" action={ templ.SafeURL(path("reminders", r.ID) + "/done") }>

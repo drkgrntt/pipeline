@@ -19,6 +19,12 @@ Plan and history: `docs/multi-tenant-plan.md`. Migrations 00004 to 00008: orgs, 
 - **UX pass and browser timezone** (branch `ux-pass`, not merged, not deployed, no migration): new reminders default to today; editing a reminder returns to the list it was opened from; searching keeps list filters; editing keeps a link to an archived record. Web pages use the browser's timezone (`tz` cookie set by `app.js`), with `TIMEZONE` as the fallback and for MCP. Tests: `internal/server/ux_test.go`, `timezone_test.go`.
 - **Lead aging** (branch `lead-aging`, from `main`, not merged, not deployed, no migration): see below.
 
+## Do not contact (branch `do-not-contact`, not merged, not deployed, migration 00009)
+
+- A `do_not_contact` box on company and contact forms, default off. Marked in lists, search and record pages, on leads and on reminders. A contact's or lead's warning also covers the contact's company.
+- MCP returns it, and create and update can set it but never clear it; clearing is web only. MCP can still edit or move other fields, including which company or contact a lead points to.
+- Tests: `internal/server/donotcontact_test.go`.
+
 ## Lead aging and backup heartbeat (branch `lead-aging`)
 
 - Every lead shows **days since last activity**: the newest of its last note (made or edited), stage change or edit. Open leads idle `leads.StaleDays` (14, a constant in `internal/leads`) or more get a red "Stale: idle N days" marker; won and lost leads show nothing.

@@ -22,6 +22,9 @@ type Reminder struct {
 	DueOn   dates.Date
 	Note    string
 	DoneAt  *time.Time
+	// DoNotContact is true when who the reminder is about is marked: the record
+	// it is on, or the company or contact behind it.
+	DoNotContact bool
 }
 
 type Input struct {
@@ -41,7 +44,13 @@ func (in Input) clean() (Input, error) {
 
 const selectAll = `
 	SELECT t.id, t.lead_id, t.contact_id, t.company_id, COALESCE(l.title, c.name, co.name, ''),
-	       t.due_on, t.note, t.done_at
+	       t.due_on, t.note, t.done_at,
+	       EXISTS (SELECT 1 FROM companies dc
+	               WHERE dc.id IN (t.company_id, l.company_id) AND dc.org_id = t.org_id AND dc.do_not_contact)
+	       OR EXISTS (SELECT 1 FROM contacts dp
+	                  LEFT JOIN companies de ON de.id = dp.company_id AND de.org_id = dp.org_id
+	                  WHERE dp.id IN (t.contact_id, l.contact_id) AND dp.org_id = t.org_id
+	                    AND (dp.do_not_contact OR de.do_not_contact))
 	FROM reminders t
 	LEFT JOIN leads l ON l.id = t.lead_id AND l.org_id = t.org_id
 	LEFT JOIN contacts c ON c.id = t.contact_id AND c.org_id = t.org_id
@@ -49,7 +58,7 @@ const selectAll = `
 	WHERE t.org_id = $1`
 
 func scan(r field.Scanner, v *Reminder) error {
-	return r.Scan(&v.ID, &v.Ref.LeadID, &v.Ref.ContactID, &v.Ref.CompanyID, &v.Subject, &v.DueOn, &v.Note, &v.DoneAt)
+	return r.Scan(&v.ID, &v.Ref.LeadID, &v.Ref.ContactID, &v.Ref.CompanyID, &v.Subject, &v.DueOn, &v.Note, &v.DoneAt, &v.DoNotContact)
 }
 
 func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {

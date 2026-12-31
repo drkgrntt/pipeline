@@ -36,6 +36,7 @@ templ LeadList(list []leads.Lead) {
 								}
 							}
 						</p>
+						@DoNotContactTag(l.DoNotContact)
 					</div>
 					<span class="num">{ dollars(l.ValueCents) }</span>
 				</li>
@@ -162,6 +163,12 @@ templ LeadShow(l leads.Lead, r Related) {
 		}
 		@ArchivedNotice("leads", l.ID, l.Archived)
 		@ErrorMessage(r.Message)
+		if l.DoNotContact {
+			<p>
+				@DoNotContactTag(true)
+				The company or contact on this lead is marked.
+			</p>
+		}
 		<dl class="details">
 			if l.CompanyID.Valid {
 				<dt>Company</dt>

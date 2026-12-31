@@ -33,6 +33,9 @@ type Lead struct {
 	Archived   bool          `json:"archived,omitempty"`
 	// IdleDays is whole days since the lead's last note, stage change or edit.
 	IdleDays int `json:"days_idle"`
+	// DoNotContact is true when the company, the contact or the contact's
+	// company is marked.
+	DoNotContact bool `json:"do_not_contact,omitempty"`
 }
 
 // StaleDays is how long an open lead can sit untouched before it counts as stale.
@@ -78,7 +81,13 @@ const lastTouch = `GREATEST(l.updated_at, COALESCE(la.at, l.updated_at))`
 const selectAll = `
 	SELECT l.id, l.company_id, l.contact_id, COALESCE(co.name, ''), COALESCE(c.name, ''),
 	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL,
-	       GREATEST(floor(extract(epoch FROM now() - ` + lastTouch + `) / 86400), 0)::int
+	       GREATEST(floor(extract(epoch FROM now() - ` + lastTouch + `) / 86400), 0)::int,
+	       EXISTS (SELECT 1 FROM companies dc
+	               WHERE dc.id = l.company_id AND dc.org_id = l.org_id AND dc.do_not_contact)
+	       OR EXISTS (SELECT 1 FROM contacts dp
+	                  LEFT JOIN companies de ON de.id = dp.company_id AND de.org_id = dp.org_id
+	                  WHERE dp.id = l.contact_id AND dp.org_id = l.org_id
+	                    AND (dp.do_not_contact OR de.do_not_contact))
 	FROM leads l
 	LEFT JOIN LATERAL (
 		SELECT max(GREATEST(a.created_at, a.updated_at)) AS at
@@ -89,7 +98,7 @@ const selectAll = `
 	WHERE l.org_id = $1`
 
 func scan(r field.Scanner, l *Lead) error {
-	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived, &l.IdleDays)
+	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived, &l.IdleDays, &l.DoNotContact)
 }
 
 func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {

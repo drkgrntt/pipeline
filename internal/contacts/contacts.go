@@ -21,11 +21,18 @@ type Contact struct {
 	Email     string        `json:"email,omitempty"`
 	Phone     string        `json:"phone,omitempty"`
 	Archived  bool          `json:"archived,omitempty"`
+	// DoNotContact is this person's own mark. Their company's is separate.
+	DoNotContact        bool `json:"do_not_contact"`
+	CompanyDoNotContact bool `json:"company_do_not_contact,omitempty"`
 }
+
+// Flagged reports whether this person must not be contacted, for either reason.
+func (c Contact) Flagged() bool { return c.DoNotContact || c.CompanyDoNotContact }
 
 type Input struct {
 	CompanyID          uuid.NullUUID
 	Name, Email, Phone string
+	DoNotContact       *bool // nil leaves it as it is, which on create is off
 }
 
 func (in Input) clean() (Input, error) {
@@ -46,12 +53,13 @@ func (in Input) clean() (Input, error) {
 }
 
 const selectAll = `
-	SELECT c.id, c.company_id, COALESCE(co.name, ''), c.name, c.email, c.phone, c.archived_at IS NOT NULL
+	SELECT c.id, c.company_id, COALESCE(co.name, ''), c.name, c.email, c.phone, c.archived_at IS NOT NULL,
+	       c.do_not_contact, COALESCE(co.do_not_contact, false)
 	FROM contacts c LEFT JOIN companies co ON co.id = c.company_id AND co.org_id = c.org_id
 	WHERE c.org_id = $1`
 
 func scan(r field.Scanner, c *Contact) error {
-	return r.Scan(&c.ID, &c.CompanyID, &c.Company, &c.Name, &c.Email, &c.Phone, &c.Archived)
+	return r.Scan(&c.ID, &c.CompanyID, &c.Company, &c.Name, &c.Email, &c.Phone, &c.Archived, &c.DoNotContact, &c.CompanyDoNotContact)
 }
 
 func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
@@ -65,8 +73,9 @@ func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
 	}
 	var id uuid.UUID
 	err = db.QueryRowContext(ctx,
-		`INSERT INTO contacts (org_id, company_id, name, email, phone) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		org, in.CompanyID, in.Name, in.Email, in.Phone).Scan(&id)
+		`INSERT INTO contacts (org_id, company_id, name, email, phone, do_not_contact)
+		 VALUES ($1, $2, $3, $4, $5, COALESCE($6::boolean, false)) RETURNING id`,
+		org, in.CompanyID, in.Name, in.Email, in.Phone, in.DoNotContact).Scan(&id)
 	return id, field.SaveError(err)
 }
 
@@ -80,8 +89,9 @@ func Update(ctx context.Context, db *sql.DB, id uuid.UUID, in Input) error {
 		return err
 	}
 	return field.OneRow(db.ExecContext(ctx, `
-		UPDATE contacts SET company_id = $2, name = $3, email = $4, phone = $5, updated_at = now()
-		WHERE id = $1 AND org_id = $6`, id, in.CompanyID, in.Name, in.Email, in.Phone, org))
+		UPDATE contacts SET company_id = $2, name = $3, email = $4, phone = $5,
+		       do_not_contact = COALESCE($7::boolean, do_not_contact), updated_at = now()
+		WHERE id = $1 AND org_id = $6`, id, in.CompanyID, in.Name, in.Email, in.Phone, org, in.DoNotContact))
 }
 
 func Get(ctx context.Context, db *sql.DB, id uuid.UUID) (Contact, error) {
