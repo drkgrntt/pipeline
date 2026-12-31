@@ -54,18 +54,18 @@ templ ReminderList(list []reminders.Reminder, today dates.Date, from string) {
 				<li class="item">
 					<div class="item-body">
 						<p class="text">{ r.Note }</p>
-						<p class="muted">
+						<p class="muted meta">
 							if r.DoneAt == nil && r.DueOn.Before(today) {
 								<strong class="overdue">Overdue { r.DueOn.String() }</strong>
 							} else if r.DoneAt == nil && r.DueOn == today {
 								<strong>Due today</strong>
 							} else {
-								Due { r.DueOn.String() }
+								<span>Due { r.DueOn.String() }</span>
 							}
 							if r.Ref.Path() != "" {
-								· <a href={ templ.SafeURL(r.Ref.Path()) }>{ r.Subject }</a>
+								<a href={ templ.SafeURL(r.Ref.Path()) }>{ r.Subject }</a>
 							}
-							· <a href={ editReminder(r.ID, from) }>Edit</a>
+							<a href={ editReminder(r.ID, from) }>Edit</a>
 						</p>
 					</div>
 					if r.DoneAt == nil {
@@ -119,13 +119,13 @@ templ RelatedSections(r Related) {
 				<li class="item">
 					<div class="item-body">
 						<p class="text">{ a.Body }</p>
-						<p class="muted">
-							{ a.CreatedAt.In(r.Location).Format("2006-01-02 15:04") }
+						<p class="muted meta">
+							<span>{ a.CreatedAt.In(r.Location).Format("2006-01-02 15:04") }</span>
 							if a.Ref != r.Ref {
-								· <a href={ templ.SafeURL(a.Ref.Path()) }>{ a.Subject }</a>
+								<a href={ templ.SafeURL(a.Ref.Path()) }>{ a.Subject }</a>
 							}
 							if a.Kind == "note" {
-								· <a href={ templ.SafeURL(path("notes", a.ID) + "/edit") }>Edit</a>
+								<a href={ templ.SafeURL(path("notes", a.ID) + "/edit") }>Edit</a>
 							}
 						</p>
 					</div>

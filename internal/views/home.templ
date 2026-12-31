@@ -16,11 +16,14 @@ templ Home(due []reminders.Reminder, today dates.Date, totals []leads.StageTotal
 		}
 		<h2>Follow up this week</h2>
 		@ReminderList(due, today, "home")
-		<h2>Pipeline</h2>
+		<div class="section-head">
+			<h2>Pipeline</h2>
+			<p class="muted">{ openSummary(totals) }</p>
+		</div>
 		<ul class="stages">
 			for _, t := range totals {
 				<li>
-					<a href={ templ.SafeURL("/leads?stage=" + t.Stage) }>
+					<a href={ templ.SafeURL("/leads?stage=" + t.Stage) } class={ stageClass(t) }>
 						<span>{ title(t.Stage) }</span>
 						<strong>{ fmt.Sprint(t.Count) }</strong>
 						<span class="muted">${ money.Format(t.ValueCents) }</span>
