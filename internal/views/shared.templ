@@ -65,7 +65,7 @@ templ ReminderList(list []reminders.Reminder, today dates.Date, from string) {
 							if r.Ref.Path() != "" {
 								· <a href={ templ.SafeURL(r.Ref.Path()) }>{ r.Subject }</a>
 							}
-							· <a href={ templ.SafeURL(path("reminders", r.ID) + "/edit") }>Edit</a>
+							· <a href={ editReminder(r.ID, from) }>Edit</a>
 						</p>
 					</div>
 					if r.DoneAt == nil {
@@ -86,7 +86,9 @@ templ ReminderList(list []reminders.Reminder, today dates.Date, from string) {
 }
 
 templ ReminderFields(due, note string) {
-	@FormField("Due", "due_on", "date", due, templ.Attributes{"required": true})
+	// The limits are the ones dates.Parse accepts, so a typo is caught before the
+	// form is sent and nothing typed is lost.
+	@FormField("Due", "due_on", "date", due, templ.Attributes{"required": true, "min": "1900-01-01", "max": "2100-12-31"})
 	@TextArea("What to follow up on", "note", note)
 }
 
@@ -99,7 +101,7 @@ templ RelatedSections(r Related) {
 		<summary>Add a reminder</summary>
 		<form class="form" method="post" action="/reminders">
 			<input type="hidden" name={ name } value={ value }/>
-			@ReminderFields("", "")
+			@ReminderFields(r.Today.String(), "")
 			<div class="actions"><button type="submit">Add reminder</button></div>
 		</form>
 	</details>

@@ -14,7 +14,7 @@ templ Contacts(list []contacts.Contact, query string, more, archived bool) {
 			@ArchiveToggle("/contacts", archived)
 			<a class="button" href="/contacts/new">New contact</a>
 		}
-		@SearchBox("/contacts", query)
+		@SearchBox("/contacts", query, keepArchived(archived))
 		if len(list) == 0 {
 			@EmptyState("No contacts to show.")
 		} else {
@@ -43,10 +43,10 @@ templ ContactEdit(heading, action, cancel string, f ContactForm, companies []fie
 		@PageHeader(heading)
 		@ErrorMessage(message)
 		<form class="form" method="post" action={ templ.SafeURL(action) }>
-			@FormField("Name", "name", "text", f.Name, templ.Attributes{"required": true, "maxlength": "200"})
+			@FormField("Name", "name", "text", f.Name, mainField(action))
 			@Picker("Company", "company_id", companies, f.CompanyID)
-			@FormField("Email", "email", "email", f.Email, templ.Attributes{"maxlength": "200"})
-			@FormField("Phone", "phone", "tel", f.Phone, templ.Attributes{"maxlength": "200"})
+			@FormField("Email", "email", "email", f.Email, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
+			@FormField("Phone", "phone", "tel", f.Phone, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
 			@FormActions(cancel)
 		</form>
 	}

@@ -19,7 +19,7 @@ func init() {
 			if data.Tokens, err = apitokens.List(c.UserContext(), d.DB); err != nil {
 				return err
 			}
-			data.Location = d.Location
+			data.Location = d.Zone(c)
 			return Render(c, views.Tokens(data))
 		}
 

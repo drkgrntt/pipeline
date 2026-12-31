@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
 	"pipeline/internal/companies"
 	"pipeline/internal/contacts"
@@ -29,6 +30,13 @@ func init() {
 			if err != nil {
 				return err
 			}
+			options, err = keepSelected(options, f.CompanyID, func(id uuid.UUID) (string, error) {
+				r, err := companies.Get(c.UserContext(), d.DB, id)
+				return r.Name, err
+			})
+			if err != nil {
+				return err
+			}
 			return Render(c, views.ContactEdit(heading, action, cancel, f, options, msg))
 		}
 
@@ -42,9 +50,18 @@ func init() {
 			return Render(c, views.Contacts(list, q, more, archived))
 		})
 
+		// create renders the new-contact form, keeping the company it was opened
+		// from in the address so Cancel returns there.
+		create := func(c *fiber.Ctx, f views.ContactForm, msg string) error {
+			action, cancel := "/contacts", "/contacts"
+			if id, ok := parent(c, "company_id"); ok {
+				action, cancel = "/contacts?company_id="+id.String(), links.Company(id).Path()
+			}
+			return edit(c, "New contact", action, cancel, f, msg)
+		}
+
 		app.Get("/contacts/new", func(c *fiber.Ctx) error {
-			return edit(c, "New contact", "/contacts", "/contacts",
-				views.ContactForm{CompanyID: c.Query("company_id")}, "")
+			return create(c, views.ContactForm{CompanyID: c.Query("company_id")}, "")
 		})
 
 		app.Post("/contacts", func(c *fiber.Ctx) error {
@@ -56,9 +73,7 @@ func init() {
 				path, err = links.Contact(id).Path(), createErr
 			}
 			if err != nil {
-				return fail(c, err, func(msg string) error {
-					return edit(c, "New contact", "/contacts", "/contacts", f, msg)
-				})
+				return fail(c, err, func(msg string) error { return create(c, f, msg) })
 			}
 			return seeOther(c, path)
 		})

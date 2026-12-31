@@ -16,10 +16,10 @@ templ Reminders(list []reminders.Reminder, today dates.Date, done, more bool) {
 		}
 		@ReminderList(list, today, "reminders")
 		@Truncated(more)
-		<details>
+		<details open?={ len(list) == 0 && !done }>
 			<summary>Add a reminder</summary>
 			<form class="form" method="post" action="/reminders">
-				@ReminderFields("", "")
+				@ReminderFields(today.String(), "")
 				<div class="actions"><button type="submit">Add reminder</button></div>
 			</form>
 		</details>

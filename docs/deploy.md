@@ -18,7 +18,7 @@ Clone the repo onto the server (or copy it with a `git bundle`), then `cp .env.e
 | `APP_ENV` | `production` (backups run only with exactly this) |
 | `PORT` | `8091` |
 | `APP_BASE_URL` | `https://pipeline.example.com` |
-| `TIMEZONE` | such as `America/Chicago` |
+| `TIMEZONE` | such as `America/Chicago`. Used by MCP, jobs, and browsers that send no timezone |
 | `DB_HOST` `DB_PORT` | `localhost` `5432` |
 | `DB_DATABASE` `DB_USERNAME` | `pipeline` |
 | `DB_PASSWORD` | letters and digits |

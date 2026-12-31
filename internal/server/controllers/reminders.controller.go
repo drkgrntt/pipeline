@@ -40,7 +40,7 @@ func init() {
 			if err != nil {
 				return err
 			}
-			return Render(c, views.Reminders(list, d.Today(), done, more))
+			return Render(c, views.Reminders(list, d.Today(c), done, more))
 		})
 
 		app.Post("/reminders", func(c *fiber.Ctx) error {
@@ -68,12 +68,24 @@ func init() {
 			return reminders.Get(c.UserContext(), d.DB, id)
 		}
 
+		// edit renders the edit form. ?from= names the list it was opened from, and
+		// is carried into the save so both Cancel and Save return there.
+		edit := func(c *fiber.Ctx, r reminders.Reminder, due, note, msg string) error {
+			action, from := "/reminders/"+r.ID.String(), c.Query("from")
+			if from == "home" || from == "reminders" {
+				action += "?from=" + from
+			} else {
+				from = "record"
+			}
+			return Render(c, views.ReminderEdit(action, back(from, r), due, note, msg))
+		}
+
 		app.Get("/reminders/:id/edit", func(c *fiber.Ctx) error {
 			r, err := load(c)
 			if err != nil {
 				return err
 			}
-			return Render(c, views.ReminderEdit("/reminders/"+r.ID.String(), back("record", r), r.DueOn.String(), r.Note, ""))
+			return edit(c, r, r.DueOn.String(), r.Note, "")
 		})
 
 		app.Post("/reminders/:id", func(c *fiber.Ctx) error {
@@ -87,11 +99,10 @@ func init() {
 			}
 			if err != nil {
 				return fail(c, err, func(msg string) error {
-					return Render(c, views.ReminderEdit("/reminders/"+r.ID.String(), back("record", r),
-						c.FormValue("due_on"), in.Note, msg))
+					return edit(c, r, c.FormValue("due_on"), in.Note, msg)
 				})
 			}
-			return seeOther(c, back("record", r))
+			return seeOther(c, back(c.Query("from", "record"), r))
 		})
 
 		for action, done := range map[string]bool{"done": true, "reopen": false} {
