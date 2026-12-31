@@ -89,7 +89,10 @@ templ Layout(title, active string) {
 	@document(title) {
 		<header class="topbar">
 			<a class="brand" href="/">pipeline</a>
-			<div class="wide-only">
+			<nav class="nav wide-only" aria-label="Main">
+				@navLinks(active)
+			</nav>
+			<div class="account wide-only">
 				@orgMenu()
 				@logout()
 			</div>
@@ -102,9 +105,6 @@ templ Layout(title, active string) {
 				</nav>
 			</details>
 		</header>
-		<nav class="nav wide-only" aria-label="Main">
-			@navLinks(active)
-		</nav>
 		<main class="page">
 			{ children... }
 		</main>

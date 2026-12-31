@@ -1,6 +1,7 @@
 package views
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -109,3 +110,46 @@ func isWeb(url string) bool {
 }
 
 func selected(id uuid.NullUUID, o field.Option) bool { return id.Valid && id.UUID == o.ID }
+
+// stageClass dims an empty stage and sets the closed ones apart.
+func stageClass(t leads.StageTotal) string {
+	var c []string
+	if t.Count == 0 {
+		c = append(c, "stage-empty")
+	}
+	if !leads.Open(t.Stage) {
+		c = append(c, "stage-closed")
+	}
+	return strings.Join(c, " ")
+}
+
+// openSummary adds up the stages still in play.
+func openSummary(totals []leads.StageTotal) string {
+	var n int
+	var cents int64
+	for _, t := range totals {
+		if leads.Open(t.Stage) {
+			n += t.Count
+			cents += t.ValueCents
+		}
+	}
+	return "$" + money.Format(cents) + " open across " + plural(n, "lead")
+}
+
+// sumOf says how many leads a list holds and what they add up to.
+func sumOf(list []leads.Lead) string {
+	var cents int64
+	for _, l := range list {
+		if l.ValueCents != nil {
+			cents += *l.ValueCents
+		}
+	}
+	return plural(len(list), "lead") + ", $" + money.Format(cents)
+}
+
+func plural(n int, word string) string {
+	if n != 1 {
+		word += "s"
+	}
+	return strconv.Itoa(n) + " " + word
+}
