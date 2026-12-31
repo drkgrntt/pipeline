@@ -13,15 +13,16 @@ import (
 
 func companyForm(c *fiber.Ctx) views.CompanyForm {
 	return views.CompanyForm{
-		Name: c.FormValue("name"), Website: c.FormValue("website"),
+		Name: c.FormValue("name"), Website: c.FormValue("website"), Phone: c.FormValue("phone"),
 		DoNotContact: c.FormValue("do_not_contact") != "",
+		WasMarked:    c.FormValue("do_not_contact_was") == "1",
 	}
 }
 
-// companyInput always says whether the box is ticked: the web is where a mark is
-// cleared.
+// companyInput passes the mark on only if the box was changed. The web is where
+// a mark is cleared.
 func companyInput(f views.CompanyForm) companies.Input {
-	return companies.Input{Name: f.Name, Website: f.Website, DoNotContact: &f.DoNotContact}
+	return companies.Input{Name: f.Name, Website: f.Website, Phone: f.Phone, DoNotContact: markChange(f.DoNotContact, f.WasMarked)}
 }
 
 func init() {
@@ -92,7 +93,8 @@ func init() {
 			}
 			path := links.Company(company.ID).Path()
 			return Render(c, views.CompanyEdit("Edit company", path, path,
-				views.CompanyForm{Name: company.Name, Website: company.Website, DoNotContact: company.DoNotContact}, ""))
+				views.CompanyForm{Name: company.Name, Website: company.Website, Phone: company.Phone,
+					DoNotContact: company.DoNotContact, WasMarked: company.DoNotContact}, ""))
 		})
 
 		app.Post("/companies/:id", func(c *fiber.Ctx) error {

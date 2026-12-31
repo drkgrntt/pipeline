@@ -61,7 +61,7 @@ func RequireAuth(d deps.Deps) fiber.Handler {
 		}
 		// The org comes from the session row, never from the request.
 		ctx := orgctx.WithChoices(orgctx.With(c.UserContext(), session.OrgID), choices)
-		c.SetUserContext(ctx)
+		c.SetUserContext(orgctx.WithUser(ctx, session.UserID))
 		c.Locals(localUserID, session.UserID)
 		c.Locals(localOrgID, session.OrgID)
 		c.Locals(localSession, session.ID)

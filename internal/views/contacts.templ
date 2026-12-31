@@ -9,6 +9,7 @@ import (
 type ContactForm struct {
 	CompanyID, Name, Email, Phone string
 	DoNotContact                  bool
+	WasMarked                     bool // the box as the form loaded it
 }
 
 templ Contacts(list []contacts.Contact, query string, more, archived bool) {
@@ -27,6 +28,7 @@ templ Contacts(list []contacts.Contact, query string, more, archived bool) {
 						<div class="item-body">
 							<a href={ link("contacts", c.ID) }>{ c.Name }</a>
 							@DoNotContactTag(c.Flagged())
+							@ArchivedTag(c.Archived && !archived)
 							<p class="muted">
 								{ c.Company }
 								if c.Email != "" {
@@ -51,7 +53,7 @@ templ ContactEdit(heading, action, cancel string, f ContactForm, companies []fie
 			@Picker("Company", "company_id", companies, f.CompanyID)
 			@FormField("Email", "email", "email", f.Email, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
 			@FormField("Phone", "phone", "tel", f.Phone, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
-			@DoNotContactBox(f.DoNotContact)
+			@DoNotContactBox(f.DoNotContact, f.WasMarked)
 			@FormActions(cancel)
 		</form>
 	}
@@ -72,6 +74,7 @@ templ ContactShow(c contacts.Contact, work []leads.Lead, r Related) {
 					Their company is marked.
 				}
 			</p>
+			@Marked(c.MarkedBy, c.MarkedAt, r.Location)
 		}
 		<dl class="details">
 			if c.CompanyID.Valid {

@@ -16,12 +16,13 @@ func contactForm(c *fiber.Ctx) views.ContactForm {
 		CompanyID: c.FormValue("company_id"), Name: c.FormValue("name"),
 		Email: c.FormValue("email"), Phone: c.FormValue("phone"),
 		DoNotContact: c.FormValue("do_not_contact") != "",
+		WasMarked:    c.FormValue("do_not_contact_was") == "1",
 	}
 }
 
 func contactInput(f views.ContactForm) (contacts.Input, error) {
 	company, err := optionalID(f.CompanyID)
-	return contacts.Input{CompanyID: company, Name: f.Name, Email: f.Email, Phone: f.Phone, DoNotContact: &f.DoNotContact}, err
+	return contacts.Input{CompanyID: company, Name: f.Name, Email: f.Email, Phone: f.Phone, DoNotContact: markChange(f.DoNotContact, f.WasMarked)}, err
 }
 
 func init() {
@@ -108,7 +109,7 @@ func init() {
 			if err != nil {
 				return err
 			}
-			f := views.ContactForm{Name: p.Name, Email: p.Email, Phone: p.Phone, DoNotContact: p.DoNotContact}
+			f := views.ContactForm{Name: p.Name, Email: p.Email, Phone: p.Phone, DoNotContact: p.DoNotContact, WasMarked: p.DoNotContact}
 			if p.CompanyID.Valid {
 				f.CompanyID = p.CompanyID.UUID.String()
 			}

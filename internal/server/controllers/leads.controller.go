@@ -20,11 +20,12 @@ func leadForm(c *fiber.Ctx) views.LeadForm {
 	return views.LeadForm{
 		CompanyID: c.FormValue("company_id"), ContactID: c.FormValue("contact_id"),
 		Title: c.FormValue("title"), Stage: c.FormValue("stage"), Value: c.FormValue("value"),
+		Source: c.FormValue("source"),
 	}
 }
 
 func leadInput(f views.LeadForm) (in leads.Input, err error) {
-	in = leads.Input{Title: f.Title, Stage: f.Stage}
+	in = leads.Input{Title: f.Title, Stage: f.Stage, Source: f.Source}
 	if in.CompanyID, err = optionalID(f.CompanyID); err != nil {
 		return in, err
 	}
@@ -151,7 +152,7 @@ func init() {
 			if err != nil {
 				return err
 			}
-			f := views.LeadForm{Title: l.Title, Stage: l.Stage}
+			f := views.LeadForm{Title: l.Title, Stage: l.Stage, Source: l.Source}
 			if l.CompanyID.Valid {
 				f.CompanyID = l.CompanyID.UUID.String()
 			}

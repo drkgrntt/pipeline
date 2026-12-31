@@ -19,6 +19,13 @@ Plan and history: `docs/multi-tenant-plan.md`. Migrations 00004 to 00008: orgs, 
 - **UX pass and browser timezone** (branch `ux-pass`, not merged, not deployed, no migration): new reminders default to today; editing a reminder returns to the list it was opened from; searching keeps list filters; editing keeps a link to an archived record. Web pages use the browser's timezone (`tz` cookie set by `app.js`), with `TIMEZONE` as the fallback and for MCP. Tests: `internal/server/ux_test.go`, `timezone_test.go`.
 - **Lead aging** (branch `lead-aging`, from `main`, not merged, not deployed, no migration): see below.
 
+## Safe to call, who did it, phone and source (not committed, not deployed, migration 00010)
+
+- Search matches phone digits (7+), for contacts and companies. A stale edit form no longer changes a do-not-contact mark. Marked records can't be deleted.
+- Notes, stage changes, reminders and marks record who did it (MCP: the token's creator, if still a member). Reminders have an assignee. Names show only in orgs with two or more members.
+- Companies have a phone, leads a source. The demo account can't change its password; the demo seed adds a second, login-less member.
+- `scripts/demo-seed.sql` needs migration 00010: deploy the app before the next reset runs from an updated checkout.
+
 ## Do not contact (branch `do-not-contact`, not merged, not deployed, migration 00009)
 
 - A `do_not_contact` box on company and contact forms, default off. Marked in lists, search and record pages, on leads and on reminders. A contact's or lead's warning also covers the contact's company.
@@ -42,7 +49,7 @@ Plan and history: `docs/multi-tenant-plan.md`. Migrations 00004 to 00008: orgs, 
 
 ### Choices to confirm
 
-- Companies, contacts and leads can be archived (hidden from lists, pickers, search, totals and MCP; the page and history stay, with a Restore button; lists have a "Show archived" link) and deleted only when nothing is attached, after a confirm page. Notes and reminders can't be deleted; reminders can only be marked done. MCP can't archive or delete. Archived records' open reminders still show on Home.
+- Companies, contacts and leads can be archived (hidden from lists, pickers, search, totals and MCP, except that a search still finds archived records marked do not contact; the page and history stay, with a Restore button; lists have a "Show archived" link) and deleted only when nothing is attached, after a confirm page. Notes and reminders can't be deleted; reminders can only be marked done. MCP can't archive or delete. Archived records' open reminders still show on Home.
 - Automatic stage-change entries can't be edited.
 - A company or contact page shows the notes and reminders of everything under it.
 - A lead with only a contact takes that contact's company, and keeps it if the contact moves.

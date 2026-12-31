@@ -22,7 +22,7 @@ Out for now: emailed reminders, data import, editable stages, email sync, invoic
 - A lead has an optional estimated value in integer cents.
 - Reminders show in the app only.
 - The activity log holds hand-written notes plus automatic stage changes.
-- Search covers names, emails and note text, with plain Postgres matching.
+- Search covers names, emails, phone numbers (7+ digits) and note text, with plain Postgres matching.
 - Data is entered by hand. No import.
 
 ## Data model
@@ -33,11 +33,11 @@ All tables get `id uuid`, `created_at`, `updated_at`.
 |---|---|
 | `users` | email, password_hash |
 | `sessions` | user_id, token_hash, previous_token_hash, expires_at |
-| `companies` | name, website, ledger_client_id, do_not_contact |
-| `contacts` | company_id (optional), name, email, phone, ledger_client_id, do_not_contact |
-| `leads` | company_id, contact_id (at least one), title, stage, value_cents |
-| `reminders` | lead_id, contact_id, company_id (all optional), due_on, note, done_at |
-| `activities` | lead_id, contact_id, company_id (at least one), kind (`note`, `stage_change`), body |
+| `companies` | name, website, phone, ledger_client_id, do_not_contact (+ who and when) |
+| `contacts` | company_id (optional), name, email, phone, ledger_client_id, do_not_contact (+ who and when) |
+| `leads` | company_id, contact_id (at least one), title, stage, value_cents, source |
+| `reminders` | lead_id, contact_id, company_id (all optional), due_on, note, done_at, created_by_user_id, assignee_user_id |
+| `activities` | lead_id, contact_id, company_id (at least one), kind (`note`, `stage_change`), body, created_by_user_id |
 | `api_tokens` | name, token_hash, can_write, last_used_at, revoked_at |
 
 ## Stack

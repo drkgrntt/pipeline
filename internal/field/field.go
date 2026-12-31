@@ -53,6 +53,30 @@ func Like(q string) string {
 	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q)) + "%"
 }
 
+// minPhoneDigits is how many digits make a search look for a phone number.
+const minPhoneDigits = 7
+
+// Digits is the digits of a search for a phone number, or "" when there are too
+// few to be one.
+func Digits(q string) string {
+	d := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, q)
+	if len(d) < minPhoneDigits {
+		return ""
+	}
+	return d
+}
+
+// PhoneLike is SQL matching the phone in column col against the parameter
+// holding Digits, ignoring punctuation.
+func PhoneLike(col, param string) string {
+	return `(` + param + `::text <> '' AND regexp_replace(` + col + `, '[^0-9]', '', 'g') LIKE '%' || ` + param + `::text || '%')`
+}
+
 // Cap trims a list queried with LIMIT ListLimit+1, and reports whether there
 // was more.
 func Cap[T any](list []T) ([]T, bool) {
@@ -148,7 +172,39 @@ func Remove(ctx context.Context, db *sql.DB, table string, id uuid.UUID, what st
 	res, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = $1 AND org_id = $2`, id, org)
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23503" {
-		return apperr.Invalid("This " + what + " still has things attached (contacts, leads, notes or reminders). Archive it instead.")
+		return attached(what)
 	}
 	return OneRow(res, err)
+}
+
+// RemoveUnmarked is Remove for records that can be marked do not contact: a
+// marked one is kept, so the mark can't be lost.
+func RemoveUnmarked(ctx context.Context, db *sql.DB, table string, id uuid.UUID, what string) error {
+	org, err := orgctx.From(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = $1 AND org_id = $2 AND NOT do_not_contact`, id, org)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" {
+		return attached(what)
+	}
+	err = OneRow(res, err)
+	if !errors.Is(err, apperr.ErrNotFound) {
+		return err
+	}
+	var marked bool
+	switch scan := db.QueryRowContext(ctx, `SELECT do_not_contact FROM `+table+` WHERE id = $1 AND org_id = $2`, id, org).Scan(&marked); {
+	case errors.Is(scan, sql.ErrNoRows):
+		return err
+	case scan != nil:
+		return scan
+	case marked:
+		return apperr.Invalid("This " + what + " is marked do not contact, so it can't be deleted. Archive it instead.")
+	}
+	return err
+}
+
+func attached(what string) error {
+	return apperr.Invalid("This " + what + " still has things attached (contacts, leads, notes or reminders). Archive it instead.")
 }

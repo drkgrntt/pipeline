@@ -41,12 +41,15 @@ type reminderView struct {
 	Path    string `json:"record,omitempty"`
 
 	DoNotContact bool `json:"do_not_contact,omitempty"`
+
+	Assignee string `json:"assignee,omitempty"`
+	By       string `json:"by,omitempty"`
 }
 
 func viewReminders(in []reminders.Reminder) []reminderView {
 	out := make([]reminderView, len(in))
 	for i, r := range in {
-		out[i] = reminderView{r.ID.String(), r.DueOn.String(), r.Note, r.DoneAt != nil, r.Subject, r.Ref.Path(), r.DoNotContact}
+		out[i] = reminderView{r.ID.String(), r.DueOn.String(), r.Note, r.DoneAt != nil, r.Subject, r.Ref.Path(), r.DoNotContact, r.Assignee, r.Author}
 	}
 	return out
 }
@@ -58,19 +61,20 @@ type noteView struct {
 	Body    string `json:"body"`
 	Subject string `json:"about,omitempty"`
 	Path    string `json:"record,omitempty"`
+	By      string `json:"by,omitempty"`
 }
 
 func (t tools) viewNotes(in []activities.Activity) []noteView {
 	out := make([]noteView, len(in))
 	for i, a := range in {
 		out[i] = noteView{a.ID.String(), a.CreatedAt.In(t.Location).Format("2006-01-02 15:04"),
-			a.Kind, a.Body, a.Subject, a.Ref.Path()}
+			a.Kind, a.Body, a.Subject, a.Ref.Path(), a.Author}
 	}
 	return out
 }
 
 type searchInput struct {
-	Query string `json:"query,omitempty" jsonschema:"part of a name, email, lead title or note; blank lists everything"`
+	Query string `json:"query,omitempty" jsonschema:"part of a name, email, lead title or note, or a phone number (7 or more digits); blank lists everything"`
 }
 
 type leadSearch struct {

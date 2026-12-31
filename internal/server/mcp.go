@@ -51,7 +51,11 @@ func mountMCP(app *fiber.App, d deps.Deps, baseURL string) {
 			// response, so give the SDK a plain one.
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
-			handler.ServeHTTP(w, r.WithContext(mcp.WithWrite(orgctx.With(ctx, token.OrgID), token.CanWrite)))
+			ctx = orgctx.With(ctx, token.OrgID)
+			if token.ActorID.Valid {
+				ctx = orgctx.WithUser(ctx, token.ActorID.UUID)
+			}
+			handler.ServeHTTP(w, r.WithContext(mcp.WithWrite(ctx, token.CanWrite)))
 		}))(c)
 	}
 	app.Get(middleware.MCPPath, serve)

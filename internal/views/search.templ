@@ -26,7 +26,7 @@ templ Search(query string, r Results) {
 				name="q"
 				value={ query }
 				aria-label="Search"
-				placeholder="Names, emails and notes"
+				placeholder="Names, emails, phones and notes"
 				hx-get="/search"
 				hx-trigger="input changed delay:300ms"
 				hx-target="#results"
@@ -49,6 +49,7 @@ templ Search(query string, r Results) {
 								<a href={ link("companies", c.ID) }>
 									{ c.Name }
 									@DoNotContactTag(c.DoNotContact)
+									@ArchivedTag(c.Archived)
 								</a>
 							</li>
 						}
@@ -62,6 +63,7 @@ templ Search(query string, r Results) {
 								<a href={ link("contacts", c.ID) }>
 									{ c.Name + " " + c.Email }
 									@DoNotContactTag(c.Flagged())
+									@ArchivedTag(c.Archived)
 								</a>
 							</li>
 						}
@@ -78,7 +80,12 @@ templ Search(query string, r Results) {
 							<li class="item">
 								<div class="item-body">
 									<p class="text">{ n.Body }</p>
-									<p class="muted"><a href={ templ.SafeURL(n.Ref.Path()) }>{ n.Subject }</a></p>
+									<p class="muted meta">
+										<a href={ templ.SafeURL(n.Ref.Path()) }>{ n.Subject }</a>
+										if n.Author != "" {
+											<span>By { n.Author }</span>
+										}
+									</p>
 								</div>
 							</li>
 						}

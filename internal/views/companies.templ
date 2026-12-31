@@ -7,8 +7,9 @@ import (
 )
 
 type CompanyForm struct {
-	Name, Website string
-	DoNotContact  bool
+	Name, Website, Phone string
+	DoNotContact         bool
+	WasMarked            bool // the box as the form loaded it
 }
 
 templ SearchBox(action, query string, keep []kept) {
@@ -37,6 +38,7 @@ templ Companies(list []companies.Company, query string, more, archived bool) {
 						<a href={ link("companies", c.ID) }>
 							{ c.Name }
 							@DoNotContactTag(c.DoNotContact)
+							@ArchivedTag(c.Archived && !archived)
 						</a>
 					</li>
 				}
@@ -53,7 +55,8 @@ templ CompanyEdit(heading, action, cancel string, f CompanyForm, message string)
 		<form class="form" method="post" action={ templ.SafeURL(action) }>
 			@FormField("Name", "name", "text", f.Name, mainField(action))
 			@FormField("Website", "website", "text", f.Website, templ.Attributes{"maxlength": "200", "inputmode": "url", "autocomplete": "off", "autocapitalize": "none"})
-			@DoNotContactBox(f.DoNotContact)
+			@FormField("Phone", "phone", "tel", f.Phone, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
+			@DoNotContactBox(f.DoNotContact, f.WasMarked)
 			@FormActions(cancel)
 		</form>
 	}
@@ -72,11 +75,18 @@ templ CompanyShow(c companies.Company, people []contacts.Contact, work []leads.L
 			<p>
 				@DoNotContactTag(true)
 			</p>
+			@Marked(c.MarkedBy, c.MarkedAt, r.Location)
 		}
 		if isWeb(c.Website) {
 			<p><a href={ templ.URL(c.Website) } rel="noreferrer">{ c.Website }</a></p>
 		} else if c.Website != "" {
 			<p>{ c.Website }</p>
+		}
+		if c.Phone != "" {
+			<dl class="details">
+				<dt>Phone</dt>
+				<dd>{ c.Phone }</dd>
+			</dl>
 		}
 		<h2>Contacts</h2>
 		if len(people) == 0 {

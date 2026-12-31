@@ -8,7 +8,7 @@ import (
 	"pipeline/internal/leads"
 )
 
-type LeadForm struct{ CompanyID, ContactID, Title, Stage, Value string }
+type LeadForm struct{ CompanyID, ContactID, Title, Stage, Value, Source string }
 
 templ LeadList(list []leads.Lead) {
 	if len(list) == 0 {
@@ -26,6 +26,9 @@ templ LeadList(list []leads.Lead) {
 							}
 							if l.Contact != "" {
 								<span>{ l.Contact }</span>
+							}
+							if l.Source != "" {
+								<span>{ l.Source }</span>
 							}
 							if leads.Open(l.Stage) && !l.Archived {
 								if l.Stale() {
@@ -153,6 +156,7 @@ templ LeadEdit(heading, action, cancel string, f LeadForm, companies, people []f
 			@Picker("Contact", "contact_id", people, f.ContactID)
 			@StagePicker(f.Stage)
 			@FormField("Estimated value (dollars, optional)", "value", "text", f.Value, templ.Attributes{"inputmode": "decimal"})
+			@FormField("Source (optional)", "source", "text", f.Source, templ.Attributes{"maxlength": "200", "autocomplete": "off"})
 			@FormActions(cancel)
 		</form>
 	}
@@ -183,6 +187,10 @@ templ LeadShow(l leads.Lead, r Related) {
 			if l.ValueCents != nil {
 				<dt>Estimated value</dt>
 				<dd>{ dollars(l.ValueCents) }</dd>
+			}
+			if l.Source != "" {
+				<dt>Source</dt>
+				<dd>{ l.Source }</dd>
 			}
 		</dl>
 		<form class="inline-form" method="post" action={ templ.SafeURL(path("leads", l.ID) + "/stage") }>

@@ -24,6 +24,7 @@ type companyInput struct {
 	ID      string  `json:"id,omitempty" jsonschema:"required to update"`
 	Name    *string `json:"name,omitempty"`
 	Website *string `json:"website,omitempty"`
+	Phone   *string `json:"phone,omitempty"`
 
 	DoNotContact *bool `json:"do_not_contact,omitempty" jsonschema:"true marks it do not contact; only the web app can clear the mark"`
 }
@@ -45,6 +46,7 @@ type leadInput struct {
 	ContactID *string `json:"contact_id,omitempty"`
 	Stage     *string `json:"stage,omitempty" jsonschema:"new, contacted, qualified, proposal, won or lost"`
 	Value     *string `json:"value,omitempty" jsonschema:"estimated value in dollars"`
+	Source    *string `json:"source,omitempty" jsonschema:"where the lead came from, short free text such as \"ad: SAL\""`
 }
 
 type target struct {
@@ -87,15 +89,18 @@ type noteEdit struct {
 
 type newReminder struct {
 	target
-	DueOn string `json:"due_on"`
-	Note  string `json:"note"`
+	DueOn    string  `json:"due_on"`
+	Note     string  `json:"note"`
+	Assignee *string `json:"assignee,omitempty" jsonschema:"a member of this org, by email or the part before the @; left out means whoever made the token, \"\" means nobody"`
 }
 
 type reminderEdit struct {
 	ID    string  `json:"id"`
 	DueOn *string `json:"due_on,omitempty"`
 	Note  *string `json:"note,omitempty"`
-	Done  *bool   `json:"done,omitempty" jsonschema:"true ticks it off, false reopens it"`
+
+	Assignee *string `json:"assignee,omitempty" jsonschema:"a member of this org, by email or the part before the @; \"\" means nobody"`
+	Done     *bool   `json:"done,omitempty" jsonschema:"true ticks it off, false reopens it"`
 }
 
 type created struct {
@@ -132,6 +137,7 @@ func (t tools) createCompany(ctx context.Context, in companyInput) (any, error) 
 	var c companies.Input
 	set(&c.Name, in.Name)
 	set(&c.Website, in.Website)
+	set(&c.Phone, in.Phone)
 	var err error
 	if c.DoNotContact, err = mark(in.DoNotContact, false); err != nil {
 		return nil, err
@@ -149,9 +155,10 @@ func (t tools) updateCompany(ctx context.Context, in companyInput) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	c := companies.Input{Name: old.Name, Website: old.Website}
+	c := companies.Input{Name: old.Name, Website: old.Website, Phone: old.Phone}
 	set(&c.Name, in.Name)
 	set(&c.Website, in.Website)
+	set(&c.Phone, in.Phone)
 	if c.DoNotContact, err = mark(in.DoNotContact, old.DoNotContact); err != nil {
 		return nil, err
 	}
@@ -200,6 +207,7 @@ func (t tools) updateContact(ctx context.Context, in contactInput) (any, error) 
 func mergeLead(in leadInput, l leads.Input) (leads.Input, error) {
 	set(&l.Title, in.Title)
 	set(&l.Stage, in.Stage)
+	set(&l.Source, in.Source)
 	if err := setID("company_id", &l.CompanyID, in.CompanyID); err != nil {
 		return l, err
 	}
@@ -239,7 +247,7 @@ func (t tools) updateLead(ctx context.Context, in leadInput) (any, error) {
 		return nil, err
 	}
 	// Stage stays empty, meaning unchanged, unless the call names one.
-	l, err := mergeLead(in, leads.Input{CompanyID: old.CompanyID, ContactID: old.ContactID, Title: old.Title, ValueCents: old.ValueCents})
+	l, err := mergeLead(in, leads.Input{CompanyID: old.CompanyID, ContactID: old.ContactID, Title: old.Title, ValueCents: old.ValueCents, Source: old.Source})
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +271,15 @@ func (t tools) updateNote(ctx context.Context, in noteEdit) (any, error) {
 	return created{v}, activities.UpdateNote(ctx, t.DB, v, in.Body)
 }
 
+// assignee resolves the name a call gave; nil when it gave none.
+func (t tools) assignee(ctx context.Context, who *string) (*uuid.NullUUID, error) {
+	if who == nil {
+		return nil, nil
+	}
+	v, err := reminders.Assignee(ctx, t.DB, *who)
+	return &v, err
+}
+
 func (t tools) addReminder(ctx context.Context, in newReminder) (any, error) {
 	ref, err := in.ref()
 	if err != nil {
@@ -272,7 +289,11 @@ func (t tools) addReminder(ctx context.Context, in newReminder) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, err := reminders.Create(ctx, t.DB, reminders.Input{Ref: ref, DueOn: due, Note: in.Note})
+	who, err := t.assignee(ctx, in.Assignee)
+	if err != nil {
+		return nil, err
+	}
+	v, err := reminders.Create(ctx, t.DB, reminders.Input{Ref: ref, DueOn: due, Note: in.Note, Assignee: who})
 	return created{v}, err
 }
 
@@ -285,8 +306,11 @@ func (t tools) updateReminder(ctx context.Context, in reminderEdit) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	if in.DueOn != nil || in.Note != nil {
+	if in.DueOn != nil || in.Note != nil || in.Assignee != nil {
 		r := reminders.Input{DueOn: old.DueOn, Note: old.Note}
+		if r.Assignee, err = t.assignee(ctx, in.Assignee); err != nil {
+			return nil, err
+		}
 		set(&r.Note, in.Note)
 		if in.DueOn != nil {
 			if r.DueOn, err = day("due_on", *in.DueOn, dates.Date{}); err != nil {

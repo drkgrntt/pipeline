@@ -24,7 +24,7 @@ func TestDoNotContactIsSetAndClearedInTheWebApp(t *testing.T) {
 		c.get("/search?q="+name, dncBadge)
 
 		// An unticked box clears it.
-		c.post(rec, url.Values{"name": {name}})
+		c.post(rec, url.Values{"name": {name}, "do_not_contact_was": {"1"}})
 		for _, path := range []string{rec, "/" + kind, "/search?q=" + name} {
 			contains(t, path, c.get(path), "Do not contact</strong>", false)
 		}

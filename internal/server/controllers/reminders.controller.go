@@ -12,6 +12,14 @@ import (
 
 func reminderInput(c *fiber.Ctx) (in reminders.Input, err error) {
 	in.Note = c.FormValue("note")
+	// A form without the picker leaves the assignee alone.
+	if c.Request().PostArgs().Has("assignee_id") {
+		who, err := optionalID(c.FormValue("assignee_id"))
+		if err != nil {
+			return in, err
+		}
+		in.Assignee = &who
+	}
 	if s := c.FormValue("due_on"); s != "" {
 		if in.DueOn, err = dates.Parse(s); err != nil {
 			return in, apperr.Invalid("Enter the date as YYYY-MM-DD.")
@@ -40,7 +48,11 @@ func init() {
 			if err != nil {
 				return err
 			}
-			return Render(c, views.Reminders(list, d.Today(c), done, more))
+			people, err := reminders.People(c.UserContext(), d.DB)
+			if err != nil {
+				return err
+			}
+			return Render(c, views.Reminders(list, d.Today(c), done, more, people, me(c)))
 		})
 
 		app.Post("/reminders", func(c *fiber.Ctx) error {
@@ -70,14 +82,18 @@ func init() {
 
 		// edit renders the edit form. ?from= names the list it was opened from, and
 		// is carried into the save so both Cancel and Save return there.
-		edit := func(c *fiber.Ctx, r reminders.Reminder, due, note, msg string) error {
+		edit := func(c *fiber.Ctx, r reminders.Reminder, due, note, assignee, msg string) error {
+			people, err := reminders.People(c.UserContext(), d.DB)
+			if err != nil {
+				return err
+			}
 			action, from := "/reminders/"+r.ID.String(), c.Query("from")
 			if from == "home" || from == "reminders" {
 				action += "?from=" + from
 			} else {
 				from = "record"
 			}
-			return Render(c, views.ReminderEdit(action, back(from, r), due, note, msg))
+			return Render(c, views.ReminderEdit(action, back(from, r), due, note, people, assignee, msg))
 		}
 
 		app.Get("/reminders/:id/edit", func(c *fiber.Ctx) error {
@@ -85,7 +101,11 @@ func init() {
 			if err != nil {
 				return err
 			}
-			return edit(c, r, r.DueOn.String(), r.Note, "")
+			var assignee string
+			if r.AssigneeID.Valid {
+				assignee = r.AssigneeID.UUID.String()
+			}
+			return edit(c, r, r.DueOn.String(), r.Note, assignee, "")
 		})
 
 		app.Post("/reminders/:id", func(c *fiber.Ctx) error {
@@ -99,7 +119,7 @@ func init() {
 			}
 			if err != nil {
 				return fail(c, err, func(msg string) error {
-					return edit(c, r, c.FormValue("due_on"), in.Note, msg)
+					return edit(c, r, c.FormValue("due_on"), c.FormValue("note"), c.FormValue("assignee_id"), msg)
 				})
 			}
 			return seeOther(c, back(c.Query("from", "record"), r))

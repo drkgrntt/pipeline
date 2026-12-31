@@ -17,6 +17,21 @@ import (
 	"pipeline/internal/reminders"
 )
 
+func flag(on bool) string {
+	if on {
+		return "1"
+	}
+	return "0"
+}
+
+// markedLine says who marked a record do not contact, and when.
+func markedLine(by string, at time.Time, loc *time.Location) string {
+	if by != "" {
+		by = " by " + by
+	}
+	return "Marked" + by + " on " + at.In(loc).Format("2006-01-02") + "."
+}
+
 // Related is the reminders and history shown on a record's page.
 type Related struct {
 	Ref                        links.Ref
@@ -26,6 +41,8 @@ type Related struct {
 	Today                      dates.Date
 	Location                   *time.Location
 	Message                    string
+	People                     []field.Option // who a reminder can go to
+	Me                         string         // the signed-in person's id
 }
 
 func path(kind string, id uuid.UUID) string { return "/" + kind + "/" + id.String() }

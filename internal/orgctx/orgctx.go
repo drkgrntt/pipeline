@@ -29,3 +29,16 @@ func From(ctx context.Context) (uuid.UUID, error) {
 	}
 	return org, nil
 }
+
+type userKey struct{}
+
+// WithUser adds the person acting, so records can say who made them.
+func WithUser(ctx context.Context, user uuid.UUID) context.Context {
+	return context.WithValue(ctx, userKey{}, user)
+}
+
+// User is the person acting, or none when that isn't known.
+func User(ctx context.Context) uuid.NullUUID {
+	user, _ := ctx.Value(userKey{}).(uuid.UUID)
+	return uuid.NullUUID{UUID: user, Valid: user != uuid.Nil}
+}

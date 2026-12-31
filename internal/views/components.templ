@@ -46,8 +46,18 @@ templ DoNotContactTag(marked bool) {
 	}
 }
 
-templ DoNotContactBox(marked bool) {
+// ArchivedTag marks an archived record that a search turned up.
+templ ArchivedTag(archived bool) {
+	if archived {
+		<span class="muted">Archived</span>
+	}
+}
+
+// DoNotContactBox also sends what the box was when the form loaded, so only a
+// change to it is saved.
+templ DoNotContactBox(marked, was bool) {
 	<div class="field">
 		<label><input type="checkbox" name="do_not_contact" value="1" checked?={ marked }/> Do not contact</label>
+		<input type="hidden" name="do_not_contact_was" value={ flag(was) }/>
 	</div>
 }

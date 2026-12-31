@@ -40,7 +40,10 @@ type Token struct {
 	CanWrite bool
 	// CreatedBy is the email of the person who made it; empty when unknown
 	// (made before creators were recorded, or the account is gone).
-	CreatedBy  string
+	CreatedBy string
+	// ActorID is the creator while still a member of the org. Only Authenticate
+	// fills it in.
+	ActorID    uuid.NullUUID
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
 	CreatedAt  time.Time
@@ -176,9 +179,11 @@ func Authenticate(ctx context.Context, db *sql.DB, secret string, now time.Time)
 		return t, ErrNoToken
 	}
 	err := db.QueryRowContext(ctx, `
-		SELECT id, org_id, name, can_write, last_used_at, created_at FROM api_tokens
+		SELECT id, org_id, name, can_write, last_used_at, created_at,
+		       (SELECT m.user_id FROM memberships m WHERE m.user_id = t.created_by_user_id AND m.org_id = t.org_id)
+		FROM api_tokens t
 		WHERE token_hash = $1 AND revoked_at IS NULL`, hash(secret)).
-		Scan(&t.ID, &t.OrgID, &t.Name, &t.CanWrite, &t.LastUsedAt, &t.CreatedAt)
+		Scan(&t.ID, &t.OrgID, &t.Name, &t.CanWrite, &t.LastUsedAt, &t.CreatedAt, &t.ActorID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNoToken
 	}

@@ -25,11 +25,12 @@ type Activity struct {
 	Kind      string
 	Body      string
 	CreatedAt time.Time
+	Author    string // empty when unknown, or the org has one person
 }
 
-const selectAll = `
+var selectAll = `
 	SELECT t.id, t.lead_id, t.contact_id, t.company_id, COALESCE(l.title, c.name, co.name, ''),
-	       t.kind, t.body, t.created_at
+	       t.kind, t.body, t.created_at, ` + field.Person("t.created_by_user_id", "t.org_id") + `
 	FROM activities t
 	LEFT JOIN leads l ON l.id = t.lead_id AND l.org_id = t.org_id
 	LEFT JOIN contacts c ON c.id = t.contact_id AND c.org_id = t.org_id
@@ -37,7 +38,7 @@ const selectAll = `
 	WHERE t.org_id = $1`
 
 func scan(r field.Scanner, a *Activity) error {
-	return r.Scan(&a.ID, &a.Ref.LeadID, &a.Ref.ContactID, &a.Ref.CompanyID, &a.Subject, &a.Kind, &a.Body, &a.CreatedAt)
+	return r.Scan(&a.ID, &a.Ref.LeadID, &a.Ref.ContactID, &a.Ref.CompanyID, &a.Subject, &a.Kind, &a.Body, &a.CreatedAt, &a.Author)
 }
 
 // AddNote logs a hand-written note against a record.
@@ -55,9 +56,9 @@ func AddNote(ctx context.Context, db *sql.DB, ref links.Ref, body string) (uuid.
 	}
 	var id uuid.UUID
 	err = db.QueryRowContext(ctx, `
-		INSERT INTO activities (org_id, lead_id, contact_id, company_id, kind, body)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		org, ref.LeadID, ref.ContactID, ref.CompanyID, Note, body).Scan(&id)
+		INSERT INTO activities (org_id, lead_id, contact_id, company_id, kind, body, created_by_user_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		org, ref.LeadID, ref.ContactID, ref.CompanyID, Note, body, orgctx.User(ctx)).Scan(&id)
 	return id, field.SaveError(err)
 }
 

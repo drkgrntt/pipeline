@@ -12,6 +12,7 @@ import (
 	"pipeline/internal/field"
 	"pipeline/internal/links"
 	"pipeline/internal/reminders"
+	"pipeline/internal/server/middleware"
 	"pipeline/internal/views"
 )
 
@@ -61,6 +62,9 @@ func formRef(c *fiber.Ctx) (ref links.Ref, err error) {
 	return ref, nil
 }
 
+// me is the signed-in person's id, to preselect in the assignee picker.
+func me(c *fiber.Ctx) string { return middleware.UserID(c).String() }
+
 // fail re-renders a form for the user's mistakes and passes other errors on.
 func fail(c *fiber.Ctx, err error, render func(message string) error) error {
 	msg, ok := apperr.Message(err)
@@ -71,11 +75,24 @@ func fail(c *fiber.Ctx, err error, render func(message string) error) error {
 	return render(msg)
 }
 
+// markChange is the do-not-contact box if the person changed it from what the
+// form loaded with, else nil, so a stale form leaves someone else's change
+// alone.
+func markChange(ticked, was bool) *bool {
+	if ticked == was {
+		return nil
+	}
+	return &ticked
+}
+
 func seeOther(c *fiber.Ctx, path string) error { return c.Redirect(path, fiber.StatusSeeOther) }
 
 // related loads what a record's page shows below its details.
 func related(c *fiber.Ctx, d Deps, ref links.Ref) (r views.Related, err error) {
-	r = views.Related{Ref: ref, Today: d.Today(c), Location: d.Zone(c)}
+	r = views.Related{Ref: ref, Today: d.Today(c), Location: d.Zone(c), Me: me(c)}
+	if r.People, err = reminders.People(c.UserContext(), d.DB); err != nil {
+		return r, err
+	}
 	if r.Reminders, r.MoreReminders, err = reminders.List(c.UserContext(), d.DB, ref, false); err != nil {
 		return r, err
 	}

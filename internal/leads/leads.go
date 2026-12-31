@@ -31,6 +31,8 @@ type Lead struct {
 	Stage      string        `json:"stage"`
 	ValueCents *int64        `json:"value_cents"` // nil when not estimated
 	Archived   bool          `json:"archived,omitempty"`
+	// Source is where the lead came from, such as "ad: SAL".
+	Source string `json:"source,omitempty"`
 	// IdleDays is whole days since the lead's last note, stage change or edit.
 	IdleDays int `json:"days_idle"`
 	// DoNotContact is true when the company, the contact or the contact's
@@ -52,6 +54,7 @@ type Input struct {
 	Title                string
 	Stage                string // empty means new on create, unchanged on update
 	ValueCents           *int64
+	Source               string
 }
 
 var errStage = apperr.Invalid("Pick a stage from the list.")
@@ -59,6 +62,9 @@ var errStage = apperr.Invalid("Pick a stage from the list.")
 func (in Input) clean() (Input, error) {
 	var err error
 	if in.Title, err = field.Required("Title", in.Title, field.Short); err != nil {
+		return in, err
+	}
+	if in.Source, err = field.Optional("Source", in.Source, field.Short); err != nil {
 		return in, err
 	}
 	if in.Stage != "" && !slices.Contains(Stages, in.Stage) {
@@ -80,7 +86,7 @@ const lastTouch = `GREATEST(l.updated_at, COALESCE(la.at, l.updated_at))`
 
 const selectAll = `
 	SELECT l.id, l.company_id, l.contact_id, COALESCE(co.name, ''), COALESCE(c.name, ''),
-	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL,
+	       l.title, l.stage, l.value_cents, l.archived_at IS NOT NULL, COALESCE(l.source, ''),
 	       GREATEST(floor(extract(epoch FROM now() - ` + lastTouch + `) / 86400), 0)::int,
 	       EXISTS (SELECT 1 FROM companies dc
 	               WHERE dc.id = l.company_id AND dc.org_id = l.org_id AND dc.do_not_contact)
@@ -98,7 +104,7 @@ const selectAll = `
 	WHERE l.org_id = $1`
 
 func scan(r field.Scanner, l *Lead) error {
-	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived, &l.IdleDays, &l.DoNotContact)
+	return r.Scan(&l.ID, &l.CompanyID, &l.ContactID, &l.Company, &l.Contact, &l.Title, &l.Stage, &l.ValueCents, &l.Archived, &l.Source, &l.IdleDays, &l.DoNotContact)
 }
 
 func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
@@ -116,10 +122,10 @@ func Create(ctx context.Context, db *sql.DB, in Input) (uuid.UUID, error) {
 	var id uuid.UUID
 	// A lead with only a contact takes the contact's company, so it shows there too.
 	err = db.QueryRowContext(ctx, `
-		INSERT INTO leads (org_id, company_id, contact_id, title, stage, value_cents)
-		VALUES ($1, COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3 AND org_id = $1)), $3, $4, $5, $6)
+		INSERT INTO leads (org_id, company_id, contact_id, title, stage, value_cents, source)
+		VALUES ($1, COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3 AND org_id = $1)), $3, $4, $5, $6, $7)
 		RETURNING id`,
-		org, in.CompanyID, in.ContactID, in.Title, in.Stage, in.ValueCents).Scan(&id)
+		org, in.CompanyID, in.ContactID, in.Title, in.Stage, in.ValueCents, in.Source).Scan(&id)
 	return id, field.SaveError(err)
 }
 
@@ -139,8 +145,8 @@ func Update(ctx context.Context, db *sql.DB, id uuid.UUID, in Input) error {
 		}
 		return field.OneRow(tx.ExecContext(ctx, `
 			UPDATE leads SET company_id = COALESCE($2, (SELECT company_id FROM contacts WHERE id = $3 AND org_id = $6)),
-			       contact_id = $3, title = $4, value_cents = $5, updated_at = now()
-			WHERE id = $1 AND org_id = $6`, id, in.CompanyID, in.ContactID, in.Title, in.ValueCents, org))
+			       contact_id = $3, title = $4, value_cents = $5, source = $7, updated_at = now()
+			WHERE id = $1 AND org_id = $6`, id, in.CompanyID, in.ContactID, in.Title, in.ValueCents, org, in.Source))
 	})
 }
 
@@ -172,8 +178,8 @@ func changeStage(ctx context.Context, tx *sql.Tx, org, id uuid.UUID, stage strin
 		return err
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO activities (org_id, lead_id, kind, body) VALUES ($1, $2, 'stage_change', $3)`,
-		org, id, fmt.Sprintf("Stage changed from %s to %s", old, stage))
+		`INSERT INTO activities (org_id, lead_id, kind, body, created_by_user_id) VALUES ($1, $2, 'stage_change', $3, $4)`,
+		org, id, fmt.Sprintf("Stage changed from %s to %s", old, stage), orgctx.User(ctx))
 	return err
 }
 

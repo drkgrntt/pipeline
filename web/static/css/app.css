@@ -64,7 +64,7 @@ h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
 .brand img { border-radius: 6px; }
 
 .nav { display: flex; flex: 1; align-self: stretch; gap: var(--space-1); }
-.nav a {
+.nav a, .account a {
   display: flex;
   align-items: center;
   padding: 0 var(--space-2);
@@ -73,9 +73,10 @@ h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
   color: var(--muted);
   border-block: 3px solid transparent;
 }
-.nav a:hover { color: var(--text); }
-.nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-.account { display: flex; align-items: center; gap: var(--space-2); }
+.nav a:hover, .account a:hover { color: var(--text); }
+.nav a[aria-current="page"], .account a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.account { display: flex; align-items: center; align-self: stretch; gap: var(--space-2); }
+.account a { align-self: stretch; }
 .account form { margin: 0; }
 .account button { min-height: 2.25rem; border-color: transparent; color: var(--muted); }
 
@@ -125,7 +126,7 @@ h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
 .menu-panel a[aria-current="page"] { border-left-color: var(--accent); font-weight: 700; }
 .menu-panel form { margin-top: var(--space-2); }
 .menu-panel button { width: 100%; }
-@media (max-width: 57.99rem) {
+@media (max-width: 75.99rem) {
   .wide-only, .nav.wide-only { display: none; }
   .menu { display: block; }
 }
@@ -261,7 +262,7 @@ h2 { font-size: 1.125rem; margin: 2rem 0 var(--space-2); }
 .item-body { min-width: 0; overflow-wrap: anywhere; }
 .text { margin: 0; white-space: pre-wrap; }
 
-.details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); }
+.details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-3); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
 
@@ -294,7 +295,7 @@ summary { cursor: pointer; padding: var(--space-2) 0; color: var(--accent); }
 /* Bigger tap targets on touch screens. Padding on an inline link grows what can
    be tapped without moving the text around it. */
 @media (pointer: coarse) {
-  .brand, label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; min-height: 2.75rem; gap: var(--space-2); }
+  .brand, .account a, label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; min-height: 2.75rem; gap: var(--space-2); }
   summary { padding: var(--space-3) 0; }
   .muted a, .details a, .item-body > a, .item > a { padding: 0.625rem 0; }
   .muted a { padding-inline: 0.25rem; }

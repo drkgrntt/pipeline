@@ -2,10 +2,11 @@ package views
 
 import (
 	"pipeline/internal/dates"
+	"pipeline/internal/field"
 	"pipeline/internal/reminders"
 )
 
-templ Reminders(list []reminders.Reminder, today dates.Date, done, more bool) {
+templ Reminders(list []reminders.Reminder, today dates.Date, done, more bool, people []field.Option, me string) {
 	@Layout("Reminders", "/reminders") {
 		@PageHeader("Reminders") {
 			if done {
@@ -19,19 +20,19 @@ templ Reminders(list []reminders.Reminder, today dates.Date, done, more bool) {
 		<details open?={ len(list) == 0 && !done }>
 			<summary>Add a reminder</summary>
 			<form class="form" method="post" action="/reminders">
-				@ReminderFields(today.String(), "")
+				@ReminderFields(today.String(), "", people, me)
 				<div class="actions"><button type="submit">Add reminder</button></div>
 			</form>
 		</details>
 	}
 }
 
-templ ReminderEdit(action, cancel, due, note, message string) {
+templ ReminderEdit(action, cancel, due, note string, people []field.Option, assignee, message string) {
 	@Layout("Edit reminder", "/reminders") {
 		@PageHeader("Edit reminder")
 		@ErrorMessage(message)
 		<form class="form" method="post" action={ templ.SafeURL(action) }>
-			@ReminderFields(due, note)
+			@ReminderFields(due, note, people, assignee)
 			@FormActions(cancel)
 		</form>
 	}
