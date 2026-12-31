@@ -61,17 +61,7 @@ h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
   border-bottom: 1px solid var(--border);
 }
 .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 1.125rem; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; color: var(--text); }
-/* The mark: three bars narrowing like a pipeline. */
-.brand::before {
-  content: "";
-  width: 1.125rem;
-  height: 1rem;
-  background:
-    linear-gradient(var(--accent), var(--accent)) 0 0 / 100% 4px,
-    linear-gradient(var(--accent), var(--accent)) 0 6px / 72% 4px,
-    linear-gradient(var(--accent), var(--accent)) 0 12px / 44% 4px;
-  background-repeat: no-repeat;
-}
+.brand img { border-radius: 6px; }
 
 .nav { display: flex; flex: 1; align-self: stretch; gap: var(--space-1); }
 .nav a {

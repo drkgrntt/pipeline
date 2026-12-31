@@ -88,7 +88,7 @@ templ orgMenu() {
 templ Layout(title, active string) {
 	@document(title) {
 		<header class="topbar">
-			<a class="brand" href="/">pipeline</a>
+			<a class="brand" href="/"><img src={ web.IconURL } alt="" width="28" height="28"/>pipeline</a>
 			<nav class="nav wide-only" aria-label="Main">
 				@navLinks(active)
 			</nav>
