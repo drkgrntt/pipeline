@@ -25,3 +25,9 @@ func versioned(name string) string {
 	sum := sha256.Sum256(b)
 	return fmt.Sprintf("/static/%s?v=%x", name, sum[:6])
 }
+
+// The icons are versioned too, so a redrawn one replaces the cached copy.
+var (
+	IconURL      = versioned("icons/icon-192.png")
+	TouchIconURL = versioned("icons/apple-touch-icon.png")
+)
