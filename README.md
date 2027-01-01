@@ -46,4 +46,4 @@ Make a token on the Tokens page under Settings (tick "Allow changes" to edit), t
 claude mcp add --transport http pipeline http://localhost:8091/mcp --header "Authorization: Bearer YOUR_TOKEN"
 ```
 
-`make all` builds and tests. Tests start their own Postgres containers.
+`make all` builds and tests. Tests start their own Postgres containers. CI also runs `govulncheck ./...`.

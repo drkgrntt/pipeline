@@ -21,3 +21,6 @@ jobs:
       # Builds and tests. The tests start their own Postgres containers, which
       # the runner's Docker provides.
       - run: make all
+      # Fails on a known vulnerability that the code can reach.
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - run: govulncheck ./...
