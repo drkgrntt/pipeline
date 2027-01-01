@@ -19,6 +19,10 @@ Plan and history: `docs/multi-tenant-plan.md`. Migrations 00004 to 00008: orgs, 
 - **UX pass and browser timezone** (branch `ux-pass`, not merged, not deployed, no migration): new reminders default to today; editing a reminder returns to the list it was opened from; searching keeps list filters; editing keeps a link to an archived record. Web pages use the browser's timezone (`tz` cookie set by `app.js`), with `TIMEZONE` as the fallback and for MCP. Tests: `internal/server/ux_test.go`, `timezone_test.go`.
 - **Lead aging** (branch `lead-aging`, from `main`, not merged, not deployed, no migration): see below.
 
+## OAuth sign-in for MCP connectors (not committed, not deployed, migration 00013)
+
+Claude and ChatGPT can connect by signing in, through appkit's `oauth` package. Needs appkit v0.9.0 in `go.mod`, which is not tagged yet, so it does not build without a `go.work` until then. Not tried with a real Claude or ChatGPT client.
+
 ## Safe to call, who did it, phone and source (not committed, not deployed, migration 00010)
 
 - Search matches phone digits (7+), for contacts and companies. A stale edit form no longer changes a do-not-contact mark. Marked records can't be deleted.

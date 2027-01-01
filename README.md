@@ -40,6 +40,8 @@ on the Tokens page (under Settings).
 
 ## Use it from Claude Code
 
+To connect Claude or ChatGPT, add a custom connector with the address `https://<your host>/mcp`. It sends you to the app to log in and approve it; tick "Allow changes" there to let it write. Only an org owner can connect one, and it reaches the one org picked on that page. Connected apps are listed, and disconnected, under Settings. This needs HTTPS and `APP_BASE_URL` set to the public address.
+
 Make a token on the Tokens page under Settings (tick "Allow changes" to edit), then:
 
 ```

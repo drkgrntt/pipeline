@@ -177,6 +177,10 @@ func (x twoOrgs) crossTenantRoutes() map[string]struct {
 		// Email is off here, so this is a 404 whatever the id is.
 		// TestAnotherOrgCannotRevokeAnInvite is the real check, with email on.
 		"POST /settings/invites/:id/revoke": {x.b.user, url.Values{}},
+
+		// No such connection in org A, whatever the id is.
+		// TestOAuthSettingsAndDisconnect tries org B's real one.
+		"POST /settings/connected-apps/:id/revoke": {x.b.user, url.Values{}},
 	}
 }
 

@@ -23,7 +23,7 @@ templ Account(d AccountData) {
 			<p class="muted">This is the demo account, so its password can't be changed.</p>
 		} else {
 			<form method="post" action="/account" class="form">
-				<p class="muted">Changing it signs you out of your other browsers. API tokens keep working.</p>
+				<p class="muted">Changing it signs you out of your other browsers and disconnects connected apps. API tokens keep working.</p>
 				@ErrorMessage(d.Error)
 				if d.Message != "" {
 					<p role="status">{ d.Message }</p>

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/drkgrntt/appkit/mcpauth"
+	"github.com/drkgrntt/appkit/oauth"
 	"github.com/gofiber/fiber/v2"
 
 	"pipeline/internal/apitokens"
@@ -23,7 +24,19 @@ func mountMCP(app *fiber.App, d deps.Deps, baseURL string) {
 		BaseURL: baseURL,
 		Now:     d.Now,
 		Handler: handler,
+		// A 401 points a client with no token to signing in.
+		ResourceMetadata: oauth.MetadataURL(baseURL),
 		Authenticate: func(ctx context.Context, secret string, now time.Time) (mcpauth.Scope, error) {
+			// A token is from signing in, or an API token made by hand.
+			if d.OAuth.Owns(secret) {
+				grant, err := d.OAuth.Authenticate(ctx, d.DB, secret, now)
+				if err != nil {
+					return nil, err
+				}
+				return func(ctx context.Context) context.Context {
+					return mcp.WithWrite(orgctx.WithUser(orgctx.With(ctx, grant.OrgID), grant.UserID), grant.CanWrite)
+				}, nil
+			}
 			token, err := apitokens.Authenticate(ctx, d.DB, secret, now)
 			if err != nil {
 				return nil, err
