@@ -59,3 +59,11 @@ Kept: every backup for 30 days, one a week to 6 months, one a month to 7 years.
 ## Update
 
 Pull the new bundle, then `docker compose up -d --build`. Migrations run on start.
+
+## Member limit
+
+An owner can invite people until the org has 5, counting pending invites (needs email set up). To raise one org's limit, run this against the app's database:
+
+```sql
+UPDATE orgs SET member_limit = 10 WHERE id = '<org id>';
+```

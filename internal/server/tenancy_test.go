@@ -173,6 +173,10 @@ func (x twoOrgs) crossTenantRoutes() map[string]struct {
 		"GET /members/:id/remove":  {x.b.user, nil},
 		"POST /members/:id/remove": {x.b.user, url.Values{}},
 		"POST /members/:id/role":   {x.b.user, url.Values{"role": {"member"}}},
+
+		// Email is off here, so this is a 404 whatever the id is.
+		// TestAnotherOrgCannotRevokeAnInvite is the real check, with email on.
+		"POST /settings/invites/:id/revoke": {x.b.user, url.Values{}},
 	}
 }
 

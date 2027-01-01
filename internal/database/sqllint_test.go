@@ -11,7 +11,7 @@ import (
 // what this app owns.
 
 var rules = sqllint.Rules{
-	Tables:         []string{"companies", "contacts", "leads", "reminders", "activities", "api_tokens", "sessions"},
+	Tables:         []string{"companies", "contacts", "leads", "reminders", "activities", "api_tokens", "sessions", "invites"},
 	DynamicAllowed: []string{"internal/field/"},
 }
 

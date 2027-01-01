@@ -19,6 +19,7 @@ func init() {
 
 		page := func(c *fiber.Ctx, message string) (err error) {
 			data := views.MembersData{Org: middleware.OrgID(c), Self: middleware.UserID(c), Error: message, Location: d.Zone(c)}
+			data.Invites = d.Mail != nil && data.Org != auth.DemoOrgID
 			if data.Members, err = d.Auth.Members(c.UserContext(), data.Org); err != nil {
 				return err
 			}
