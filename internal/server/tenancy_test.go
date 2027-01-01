@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/drkgrntt/appkit/mcpauth"
 	"github.com/google/uuid"
 
 	"pipeline/internal/apitokens"
@@ -283,6 +284,11 @@ func TestEveryIDRouteHasACrossTenantCheck(t *testing.T) {
 	live := map[string]bool{}
 	for _, r := range x.web.app.GetRoutes(true) {
 		if !strings.Contains(r.Path, ":") || r.Method == "HEAD" {
+			continue
+		}
+		// An org's MCP address and its metadata take no record id.
+		// TestAnOrgsOwnAddress tries another org's address.
+		if strings.HasSuffix(r.Path, mcpauth.OrgRoute) {
 			continue
 		}
 		live[r.Method+" "+r.Path] = true
