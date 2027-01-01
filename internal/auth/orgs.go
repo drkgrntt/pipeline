@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,6 +28,9 @@ const (
 // not found, so an org id the user cannot use looks like one that does not exist.
 var ErrNotMember = errors.New("not a member of that org")
 
+// DemoOrgNameMessage is why the demo org keeps its name.
+const DemoOrgNameMessage = "This is the demo account, so the org can't be renamed."
+
 // Org is an org a user belongs to.
 type Org struct {
 	ID   uuid.UUID
@@ -33,17 +38,42 @@ type Org struct {
 	Role string
 }
 
+// orgName trims and checks a name, for a new org and a rename alike.
+func orgName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 100 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", apperr.Invalid("An org name is 1 to 100 characters.")
+	}
+	return name, nil
+}
+
 // CreateOrg makes an empty org.
 func (s *Service) CreateOrg(ctx context.Context, name string) (uuid.UUID, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 100 {
-		return uuid.Nil, apperr.Invalid("An org name is 1 to 100 characters.")
+	name, err := orgName(name)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	var id uuid.UUID
 	if err := s.db.QueryRowContext(ctx, `INSERT INTO orgs (name) VALUES ($1) RETURNING id`, name).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("create org: %w", err)
 	}
 	return id, nil
+}
+
+// RenameOrg changes the org's name. The demo login is shared, so its org keeps
+// its name. The caller checks that the person is an owner of orgID.
+func (s *Service) RenameOrg(ctx context.Context, orgID uuid.UUID, name string) error {
+	if orgID == DemoOrgID {
+		return apperr.Invalid(DemoOrgNameMessage)
+	}
+	name, err := orgName(name)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE orgs SET name = $2, updated_at = now() WHERE id = $1`, orgID, name); err != nil {
+		return fmt.Errorf("rename org: %w", err)
+	}
+	return nil
 }
 
 // AddMember puts a user in an org with a role, or changes the role they have.

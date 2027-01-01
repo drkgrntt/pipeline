@@ -26,6 +26,10 @@ Plan and history: `docs/multi-tenant-plan.md`. Migrations 00004 to 00008: orgs, 
 - Companies have a phone, leads a source. The demo account can't change its password; the demo seed adds a second, login-less member.
 - `scripts/demo-seed.sql` needs migration 00010: deploy the app before the next reset runs from an updated checkout.
 
+## Organization section (2026-12-31, not committed, not deployed, no migration)
+
+Settings has an owner-only Organization section: rename the org (`POST /settings/organization`, org from the session, demo org refused) and the Members link (`/members`).
+
 ## Do not contact (branch `do-not-contact`, not merged, not deployed, migration 00009)
 
 - A `do_not_contact` box on company and contact forms, default off. Marked in lists, search and record pages, on leads and on reminders. A contact's or lead's warning also covers the contact's company.
