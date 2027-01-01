@@ -5,6 +5,8 @@ import (
 	"pipeline/internal/theme"
 	"pipeline/internal/orgctx"
 	"pipeline/web"
+
+	"github.com/drkgrntt/appkit/ui"
 )
 
 // FeedbackOn shows the Feedback link, to everyone but the shared demo account.
@@ -79,11 +81,7 @@ templ logout() {
 // settingsLink sits apart from the sections. It holds the account, tokens,
 // members and theme pages.
 templ settingsLink(active string) {
-	if active == "/settings" || active == "/account" || active == "/tokens" || active == "/members" {
-		<a href="/settings" aria-current="page">Settings</a>
-	} else {
-		<a href="/settings">Settings</a>
-	}
+	@ui.SettingsLink(active, "/account", "/tokens", "/members")
 }
 
 // orgMenu switches the working org. It shows only for someone in more than one.

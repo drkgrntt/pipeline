@@ -5,10 +5,16 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
+
+	"github.com/drkgrntt/appkit/ui"
 )
 
 //go:embed static
-var Static embed.FS
+var files embed.FS
+
+// Static is the app's static files, with the shared rules from appkit's base.css
+// in front of css/app.css.
+var Static = ui.WithBase(files, "static/css/app.css")
 
 // StylesheetURL changes whenever the stylesheet does, so a proxy or browser
 // can't keep serving the old one after a deploy.
