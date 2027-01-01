@@ -126,20 +126,7 @@ func (s *Service) RoleIn(ctx context.Context, userID, orgID uuid.UUID) (string, 
 
 // SwitchOrg points a session at another org the session's user belongs to.
 func (s *Service) SwitchOrg(ctx context.Context, sessionID, userID, orgID uuid.UUID) error {
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE sessions SET org_id = $3, updated_at = now()
-		WHERE id = $1 AND user_id = $2
-		  AND EXISTS (SELECT 1 FROM memberships WHERE user_id = $2 AND org_id = $3)`, sessionID, userID, orgID)
-	if err != nil {
-		return fmt.Errorf("switch org: %w", err)
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		if err == nil {
-			err = ErrNotMember
-		}
-		return err
-	}
-	return nil
+	return sessions.Switch(ctx, s.db, sessionID, userID, orgID)
 }
 
 // guardLastOwner refuses a change that would leave the org with no owner, if
