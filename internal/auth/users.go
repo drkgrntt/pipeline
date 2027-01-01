@@ -66,6 +66,9 @@ var DemoUserID = uuid.MustParse("de300000-0000-4000-8000-000000000002")
 // DemoOrgID is that account's org. It cannot be renamed.
 var DemoOrgID = uuid.MustParse("de300000-0000-4000-8000-000000000001")
 
+// DemoColleagueID is the demo org's second made-up person, who has no login.
+var DemoColleagueID = uuid.MustParse("de300000-0000-4000-8000-000000000003")
+
 // ChangePassword is a signed-in user changing their own password. It needs the
 // current password, refuses a new one that is the same, and ends every session
 // of that account, the caller's included: the caller starts a fresh one. API

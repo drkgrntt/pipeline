@@ -38,7 +38,7 @@ func init() {
 		})
 
 		app.Get("/login", func(c *fiber.Ctx) error {
-			return Render(c, views.Login("", "", d.AccessFormURL != ""))
+			return Render(c, views.Login("", "", d.AccessFormURL != "", d.Mail != nil))
 		})
 
 		limit := middleware.RateLimit(10, 5*time.Minute, d.Now)
@@ -49,7 +49,7 @@ func init() {
 			key, ok := budgetKey(email)
 			if !ok {
 				c.Status(fiber.StatusUnprocessableEntity)
-				return Render(c, views.Login("", "Wrong email or password.", d.AccessFormURL != ""))
+				return Render(c, views.Login("", "Wrong email or password.", d.AccessFormURL != "", d.Mail != nil))
 			}
 			client := middleware.ClientKey(c)
 			if !failures.Take(client, key) {
@@ -58,7 +58,7 @@ func init() {
 			userID, err := d.Auth.Authenticate(c.UserContext(), email, c.FormValue("password"))
 			if errors.Is(err, auth.ErrBadLogin) {
 				c.Status(fiber.StatusUnprocessableEntity)
-				return Render(c, views.Login(email, "Wrong email or password.", d.AccessFormURL != ""))
+				return Render(c, views.Login(email, "Wrong email or password.", d.AccessFormURL != "", d.Mail != nil))
 			}
 			if err != nil {
 				return err
@@ -75,7 +75,7 @@ func init() {
 			}
 			if len(orgs) == 0 {
 				c.Status(fiber.StatusForbidden)
-				return Render(c, views.Login(email, "This account is not in any org. Ask the owner to add it.", d.AccessFormURL != ""))
+				return Render(c, views.Login(email, "This account is not in any org. Ask the owner to add it.", d.AccessFormURL != "", d.Mail != nil))
 			}
 			token, err := d.Auth.CreateSession(c.UserContext(), userID, orgs[0].ID, d.Now())
 			if err != nil {

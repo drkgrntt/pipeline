@@ -27,6 +27,10 @@ Clone the repo onto the server (or copy it with a `git bundle`), then `cp .env.e
 | `ACCESS_FORM_URL` | optional. Full https URL of the external forms service that receives access requests (for example `https://forms.example.com/f/pipeline`). Unset turns `/request-access` off |
 | `TURNSTILE_SITE_KEY` | public Turnstile site key for that page. Needed when the forms service checks for a human; without it every request is refused |
 
+For "Forgot password?" and changing an account's email, also set `MG_DOMAIN`, `MG_KEY` and
+`MG_FROM` (and `MG_API_BASE` for an EU domain). Without all three, both are off. Mail is sent
+as "pipeline", whatever name `MG_FROM` has.
+
 ## 2. Set up
 
 `sudo deploy/server-setup.sh you@example.com` makes the database, starts the app, makes the

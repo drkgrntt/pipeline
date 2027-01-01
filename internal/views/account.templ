@@ -1,10 +1,15 @@
 package views
 
+import "github.com/drkgrntt/appkit/account"
+
 // AccountData is the account page. Message is a success note; Error a refusal.
 type AccountData struct {
 	Email   string
 	Message string
 	Error   string
+	// MailOn shows the email change; the other two say how one went.
+	MailOn                   bool
+	EmailError, EmailMessage string
 	Demo    bool // the shared demo account, whose password is fixed
 }
 
@@ -28,6 +33,9 @@ templ Account(d AccountData) {
 				@FormField("New password again", "confirm_password", "password", "", templ.Attributes{"required": true, "autocomplete": "new-password", "minlength": "8", "maxlength": "72"})
 				<div class="actions"><button type="submit">Change password</button></div>
 			</form>
+		}
+		if d.MailOn && !d.Demo {
+			@account.ChangeEmail(d.EmailError, d.EmailMessage)
 		}
 	}
 }
