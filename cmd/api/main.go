@@ -50,6 +50,15 @@ func run() error {
 
 	// Anything but an explicit "local" gets the production settings.
 	d := deps.New(db, os.Getenv("APP_ENV") != "local", loc)
+	// Write the last usage counts once the server has stopped. Runs before the
+	// database closes.
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := d.Usage.Close(ctx); err != nil {
+			slog.Warn("usage counts not written", "error", err)
+		}
+	}()
 	d.AccessFormURL = deps.ParseAccessFormURL(os.Getenv("ACCESS_FORM_URL"))
 	d.TurnstileSiteKey = os.Getenv("TURNSTILE_SITE_KEY")
 	// Expired sessions pile up slowly enough that clearing them on start is plenty.

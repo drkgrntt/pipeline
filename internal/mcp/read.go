@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 
+	"github.com/drkgrntt/appkit/usage"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"pipeline/internal/activities"
@@ -215,7 +216,14 @@ func (t tools) getLead(ctx context.Context, in recordRef) (any, error) {
 	return t.history(ctx, links.Lead(v), map[string]any{"lead": viewLeads([]leads.Lead{lead})[0]})
 }
 
+type usageInput struct {
+	Days  int  `json:"days,omitempty"`
+	ByDay bool `json:"by_day,omitempty"`
+}
+
 func (t tools) addReadTools(s *sdk.Server) {
+	add(s, "usage_report", "How often each signed-in page (by route pattern) and tool was used over the last days (default 30, at most 365; by_day splits them by UTC day). Owners only: your org's, by member.", true,
+		func(ctx context.Context, in usageInput) (any, error) { return usage.Read(ctx, in.Days, in.ByDay) })
 	add(s, "search", "Find companies, contacts, leads and notes, with their ids.", true, t.search)
 	add(s, "list_leads", "The pipeline: leads by stage, most recently changed first. Each has days_idle since its last note, stage change or edit; stale=true lists open leads idle 14+ days, longest first.", true, t.listLeads)
 	add(s, "list_reminders", "Follow-up reminders, soonest first.", true, t.listReminders)

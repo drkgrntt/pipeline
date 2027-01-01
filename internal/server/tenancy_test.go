@@ -323,7 +323,8 @@ func TestAnAPITokenIsLimitedToItsOrg(t *testing.T) {
 	// Every tool is covered here, so a new tool cannot ship unchecked.
 	covered := []string{"search", "list_leads", "list_reminders", "get_company", "get_contact", "get_lead",
 		"create_company", "update_company", "create_contact", "update_contact", "create_lead", "update_lead",
-		"add_note", "update_note", "add_reminder", "update_reminder"}
+		"add_note", "update_note", "add_reminder", "update_reminder",
+		"usage_report"} // usage_test.go
 	for _, name := range toolNames(t, s) {
 		if !slices.Contains(covered, name) {
 			t.Errorf("tool %s has no cross-tenant check: add it here", name)

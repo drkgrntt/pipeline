@@ -34,6 +34,7 @@ func mountMCP(app *fiber.App, d deps.Deps, baseURL string) {
 					return nil, err
 				}
 				return func(ctx context.Context) context.Context {
+					ctx = middleware.UsageContext(ctx, d.Usage, grant.OrgID, grant.UserID)
 					return mcp.WithWrite(orgctx.WithUser(orgctx.With(ctx, grant.OrgID), grant.UserID), grant.CanWrite)
 				}, nil
 			}
@@ -42,6 +43,7 @@ func mountMCP(app *fiber.App, d deps.Deps, baseURL string) {
 				return nil, err
 			}
 			return func(ctx context.Context) context.Context {
+				ctx = middleware.UsageContext(ctx, d.Usage, token.OrgID, token.ActorID.UUID)
 				ctx = orgctx.With(ctx, token.OrgID)
 				if token.ActorID.Valid {
 					ctx = orgctx.WithUser(ctx, token.ActorID.UUID)
